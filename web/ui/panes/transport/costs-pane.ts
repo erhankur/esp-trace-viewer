@@ -5,12 +5,14 @@
  */
 
 import { costs, operationNs, type DebugCapture, type JtagTrace, type Spending } from "../../../../src/debug-transport/index.js";
-import { formatNs } from "../../../core/open-capture.js";
+import { formatShort } from "../../../core/open-capture.js";
 import { clear, el } from "../../../trace-ui-toolkit/ui/dom.js";
 import { Pane } from "../../../trace-ui-toolkit/ui/pane.js";
 import type { PaneContext, PaneHandle } from "../types.js";
 import { selectEntry } from "./list-pane.js";
-import { operationTooltip, spendingColor, spendingName } from "./rows.js";
+import { operationTooltip, spendingName, toneOf } from "./rows.js";
+
+const swatch = (spent: Spending): string => (spent === "idle" ? "transparent" : `var(--tr-${toneOf(spent)})`);
 
 const SLOWEST = 20;
 
@@ -70,7 +72,7 @@ export function createTransportCostsPane(ctx: PaneContext): PaneHandle {
 
   const row = (color: string, name: HTMLElement | string, cells: string[], selected = false): HTMLElement =>
     el("tr", { class: selected ? "is-selected" : "" }, [
-      el("td", {}, [el("span", { class: "tr-swatch", style: `background: var(${color})` }), name]),
+      el("td", {}, [el("span", { class: "tr-swatch", style: `background: ${color}` }), name]),
       ...cells.map((text) => el("td", { text })),
     ]);
 
@@ -99,10 +101,10 @@ export function createTransportCostsPane(ctx: PaneContext): PaneHandle {
           render();
         },
       });
-      return row(spendingColor(p.spent), listed ? button : name, [p.count > 0 ? String(p.count) : "", formatNs(p.ns), share(p.ns)], kind === p.spent);
+      return row(swatch(p.spent), listed ? button : name, [p.count > 0 ? String(p.count) : "", formatShort(p.ns), share(p.ns)], kind === p.spent);
     });
-    partRows.push(el("tr", { class: "tr-total" }, ["Total", "", formatNs(total), ""].map((text) => el("td", { text }))));
-    content.append(table("Host time by kind of operation", ["Kind", "Count", "Host time", "Share"], partRows));
+    partRows.push(el("tr", { class: "tr-total" }, ["Total", "", formatShort(total), ""].map((text) => el("td", { text }))));
+    content.append(table("Host time by kind of operation", ["Kind", "Count", "Time", "Share"], partRows));
 
     const operations = slowest(c, jtag, t0, t1, kind);
     if (operations.length > 0) {
@@ -111,7 +113,7 @@ export function createTransportCostsPane(ctx: PaneContext): PaneHandle {
         el("h3", { text: `Slowest operations${kind === null ? "" : `, ${spendingName(kind).toLowerCase()}`}` }),
         table(
           "Slowest operations",
-          ["Operation", "Transfers", "Host time"],
+          ["Operation", "Transfers", "Total time"],
           operations.slice(0, SLOWEST).map((n) => {
             const o = jtag.operations[n]!;
             const button = el("button", {
@@ -121,7 +123,7 @@ export function createTransportCostsPane(ctx: PaneContext): PaneHandle {
               text: o.title,
               onclick: () => selectEntry(store, o.firstEntry),
             });
-            return row(spendingColor(o.category), button, [String(o.transfers), formatNs(operationNs(o))], n === selected);
+            return row(swatch(o.category), button, [String(o.transfers), formatShort(operationNs(o))], n === selected);
           }),
         ),
       );

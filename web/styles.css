@@ -43,12 +43,13 @@
   --selected-hover: #d5e7f7;
   --row-hover: #edf4f9;
   --error: #c0392b;
-  /* USB transfer kinds, in the list and on the timeline. */
-  --tr-out: #4a90d9;
-  --tr-in: #3fae6b;
-  --tr-control: #b07ad0;
-  --tr-mark: #e0922f;
-  --tr-other: #8a94a0;
+  /* Kinds of work in a USB/JTAG capture, in its timeline, list and cost table. */
+  --tr-memory: #b3541e;
+  --tr-registers: #0b7a6f;
+  --tr-control: #6f42c1;
+  --tr-other: #7a8591;
+  --tr-adapter: #7a8591;
+  --tr-lost: #7a8591;
   --ok: #26816b;
   --warn: #b8740f;
   --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -89,6 +90,12 @@
   --selected-hover: #345473;
   --row-hover: #344d60;
   --error: #ff6b5b;
+  --tr-memory: #e08c55;
+  --tr-registers: #45b8a9;
+  --tr-control: #b196ec;
+  --tr-other: #96a2ae;
+  --tr-adapter: #96a2ae;
+  --tr-lost: #96a2ae;
   --ok: #79c3a9;
   --warn: #e0a64b;
 }
@@ -934,9 +941,30 @@ body.resizing-row * {
   min-height: 0;
 }
 
-/* Five fixed rows, the ruler and the pane header. */
+/* The pane sets the height of its rows. */
 .workspace-transport > [data-pane="transport-timeline"] {
-  flex: 0 0 200px;
+  flex: 0 0 auto;
+}
+
+.pane-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.tr-zoom {
+  min-width: 26px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  text-transform: none;
+  cursor: pointer;
+}
+
+.tr-zoom:hover {
+  background: var(--hover-bg);
 }
 
 .workspace-transport canvas {
@@ -1118,10 +1146,13 @@ body.resizing-row * {
 .tr-result { width: 72px; }
 .tr-data { flex: 1 1 220px; min-width: 220px; color: var(--text-dim); }
 
-.tr-cls-out { --ev-accent: var(--tr-out); }
-.tr-cls-in { --ev-accent: var(--tr-in); }
+.tr-cls-memory { --ev-accent: var(--tr-memory); }
+.tr-cls-registers { --ev-accent: var(--tr-registers); }
 .tr-cls-control { --ev-accent: var(--tr-control); }
-.tr-cls-mark { --ev-accent: var(--tr-mark); }
+.tr-cls-other { --ev-accent: var(--tr-other); }
+.tr-cls-adapter { --ev-accent: var(--tr-adapter); }
+.tr-cls-lost { --ev-accent: var(--tr-lost); }
+.tr-cls-mark { --ev-accent: var(--text); }
 .tr-cls-discontinuity { --ev-accent: var(--error); }
 
 /* The cells after the name of a mark or break are empty, so the name may run over them. */

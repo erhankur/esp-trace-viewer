@@ -69,11 +69,11 @@ test("a transfer picked on the timeline shows its bytes", async ({ page }) => {
   const { index, x, y } = await page.evaluate(() => {
     const index = 0;
     const pane = window.__traceViewer!.panes["transport-timeline"]!() as TransportTimelineIntrospection;
-    return { index, ...pane.entryAt(index) };
+    return { index, ...pane.barAt("USB out", index) };
   });
   await page.locator('[data-pane="transport-timeline"] canvas').click({ position: { x, y } });
   expect((await state(page)).selectedEntry).toBe(index);
-  await expect(inspector).toContainText("Transfer 1");
+  await expect(inspector).toContainText("This transfer, #1");
   await expect(inspector).toContainText("Gap after");
   await expect(inspector.getByRole("table", { name: "JTAG accesses" })).toContainText("read dmstatus");
   await expect(page.getByTestId("transport-hex")).toContainText("0000  ");
@@ -87,7 +87,7 @@ test("an operation picked on the timeline selects its transfers", async ({ page 
   await openFixture(page, "usb-halt");
   const position = await page.evaluate(() => {
     const pane = window.__traceViewer!.panes["transport-timeline"]!() as TransportTimelineIntrospection;
-    return pane.operationAt(1);
+    return pane.barAt("Operations", 5);
   });
   await page.locator('[data-pane="transport-timeline"] canvas').click({ position });
   expect((await state(page)).selectedEntry).toBe(5);
@@ -125,6 +125,10 @@ test("zoom keys act on the capture and the selection stays in view", async ({ pa
   await page.keyboard.press("Home");
   for (let i = 0; i < 6; i++) await page.keyboard.press("+");
   const zoomed = (await state(page)).view;
+  await page.getByRole("button", { name: "Zoom out" }).click();
+  expect((await state(page)).view.t1).toBeGreaterThan(zoomed.t1);
+  await page.getByTestId("transport-scroll").focus();
+  await page.keyboard.press("+");
   await page.keyboard.press("End");
   await settle(page);
   const { view, domain } = await state(page);

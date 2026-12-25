@@ -1,7 +1,7 @@
 /** Text of the decoded JTAG content for the inspector. */
 
 import {
-  CATEGORIES,
+  clockHz,
   describeFields,
   dmiName,
   isControl,
@@ -13,7 +13,8 @@ import {
   type DebugCapture,
   type JtagTrace,
 } from "../../../../src/debug-transport/index.js";
-import { formatNs } from "../../../core/open-capture.js";
+import { groupThousands } from "../../../core/format.js";
+import { formatShort } from "../../../core/open-capture.js";
 import type { Field } from "./details.js";
 
 const ANSWERS: Readonly<Record<AccessStatus, string>> = {
@@ -67,19 +68,33 @@ export function accessesOf(c: DebugCapture, trace: JtagTrace, index: number): Ac
   return trace.accesses.filter((a) => (e.kind === KIND.BULK_OUT ? a.first : a.answeredBy) === index);
 }
 
-/** Fields of the operation that a transfer counts for, or none. */
-export function operationFields(trace: JtagTrace, index: number): Field[] {
-  const o = trace.operations[trace.operationOf[index]!];
+/** Time and size of the whole operation that a transfer counts for, or none. */
+export function operationFields(c: DebugCapture, trace: JtagTrace, index: number): Field[] {
+  const n = trace.operationOf[index]!;
+  const o = trace.operations[n];
   if (!o) return [];
+  const sent = { calls: 0, bytes: 0 };
+  const read = { calls: 0, bytes: 0 };
+  let clocks = 0;
+  for (let i = o.firstEntry; i <= o.lastEntry; i++) {
+    const e = c.entries[i]!;
+    if (e.type !== "transfer" || trace.operationOf[i] !== n) continue;
+    const way = e.kind === KIND.BULK_OUT ? sent : read;
+    way.calls++;
+    way.bytes += e.actual;
+    clocks += trace.clocks[i]!;
+  }
+  const calls = (ns: number, way: typeof sent): string =>
+    `${formatShort(ns)} in ${groupThousands(way.calls)} calls, ${groupThousands(way.bytes)} bytes`;
+  const hz = clockHz(c);
+  const least = hz === null ? "" : `, which take ${formatShort((clocks / hz) * 1e9)} at ${hz / 1e6} MHz`;
   return [
     ["Operation", o.title],
-    ["Kind", CATEGORIES[o.category]],
-    ["Host time", formatNs(operationNs(o))],
-    ["In OUT calls", formatNs(o.outNs)],
-    ["In IN calls", formatNs(o.inNs)],
-    ["Between calls", formatNs(o.betweenNs)],
-    ["Transfers", String(o.transfers)],
-    ["Accesses", String(o.to - o.from)],
+    ["Total time", `${formatShort(operationNs(o))} for ${groupThousands(o.transfers)} transfers`],
+    ["Sending", calls(o.outNs, sent)],
+    ["Reading", calls(o.inNs, read)],
+    ["Between calls", formatShort(o.betweenNs)],
+    ["JTAG clocks", `${groupThousands(clocks)}${least}`],
     ...(o.problem ? [["Problem", o.problem] as const] : []),
   ];
 }

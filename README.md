@@ -23,7 +23,7 @@ A USB/JTAG capture holds every USB transfer between OpenOCD and the built-in USB
 openocd -f board/esp32c5-builtin.cfg -c "espusbjtag capture start session.oujt"
 ```
 
-The viewer decodes the JTAG commands in the transfers and names the operations they form, such as `write memory 0x40800000, 1 KB`. The timeline and the transfer list show which transfers belong to an operation, a table shows where the host time went, and the inspector shows each debug module register that was read or written. Decoding needs no other file. It covers RISC-V chips, and shows only scans for others.
+The viewer decodes the JTAG commands in the transfers and names the operations they form, such as `write memory 0x40800000, 1 KB`. The timeline shows what the time was for, the operations, the JTAG accesses and the USB calls under each other, with one color for each kind of work. The transfer list names the operation of each transfer, a table shows where the host time went, and the inspector shows each debug module register that was read or written. Decoding needs no other file. It covers RISC-V chips, and shows only scans for others.
 
 Use `espusbjtag capture mark <text>` to name a point of the session. OpenOCD writes the file on `espusbjtag capture stop` or when it exits. A capture can contain firmware and memory contents, so check it before sharing it. The format is described in [src/debug-transport/FORMAT.md](src/debug-transport/FORMAT.md).
 

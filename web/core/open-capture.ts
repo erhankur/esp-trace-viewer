@@ -6,7 +6,7 @@ import {
   parseCapture,
   type DebugCapture,
 } from "../../src/debug-transport/index.js";
-import { formatTime, groupThousands } from "./format.js";
+import { formatDuration, formatTime, groupThousands } from "./format.js";
 
 /** Host times in a capture are whole nanoseconds. */
 const RESOLUTION = 1e-9;
@@ -16,6 +16,9 @@ export const toSeconds = (ns: number): number => ns / 1e9;
 
 /** Format a capture time or duration given in nanoseconds. */
 export const formatNs = (ns: number): string => formatTime(toSeconds(ns), RESOLUTION);
+
+/** Format a duration given in nanoseconds with the digits that matter for a comparison. */
+export const formatShort = (ns: number): string => formatDuration(toSeconds(ns));
 
 /**
  * Read the transport capture among `buffers`, or return null if they hold none.

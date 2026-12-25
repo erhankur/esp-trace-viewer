@@ -28,8 +28,8 @@ export function createTransportInspectorPane(ctx: PaneContext): PaneHandle {
     const e = c.entries[index]!;
     if (e.type !== "transfer" || isControl(e)) return [];
     const parts: HTMLElement[] = [];
-    const operation = operationFields(trace, index);
-    if (operation.length > 0) parts.push(heading("JTAG operation"), fieldList(operation));
+    const operation = operationFields(c, trace, index);
+    if (operation.length > 0) parts.push(heading("Whole operation"), fieldList(operation));
 
     const accesses = accessesOf(c, trace, index);
     const why = trace.undecoded.get(index);
@@ -67,7 +67,7 @@ export function createTransportInspectorPane(ctx: PaneContext): PaneHandle {
       return;
     }
     pane.body.append(...decoded(c, jtag, selectedEntry));
-    pane.body.append(heading(`Transfer ${e.index + 1}`), fieldList(entryFields(c, selectedEntry)));
+    pane.body.append(heading(`This transfer, #${e.index + 1}`), fieldList(entryFields(c, selectedEntry)));
     pane.body.append(heading("Bytes"), el("p", { "data-testid": "transport-payload-note", text: payloadNote(c, e) }));
 
     const accepted = isOut(e) ? e.actual : e.payload.length;

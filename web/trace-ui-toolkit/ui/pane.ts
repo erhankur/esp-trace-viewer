@@ -23,6 +23,8 @@ export interface PaneOptions {
    * When false, the pane renders without its own header. Use it where the enclosing container already names the content, such as a tab in the Events/Logs dock or a workspace that fills the window.
    */
   chrome?: boolean;
+  /** Controls at the end of the header. */
+  actions?: HTMLElement[];
   /** When true, creates an internal canvas filling the body and sized to body dimensions. */
   canvas?: boolean;
   /** Initial collapsed state restored from layout storage. */
@@ -62,6 +64,7 @@ export class Pane {
     const chrome = opts.chrome ?? true;
     const header = el("div", { class: "pane-header" }, [
       el("span", { class: "pane-title", text: opts.title }),
+      ...(opts.actions ? [el("span", { class: "pane-actions" }, opts.actions)] : []),
       ...(collapsible ? [toggle] : []),
     ]);
 

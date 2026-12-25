@@ -5,9 +5,9 @@
  */
 
 import { decodeJtag, type Access, type Decoded, type DmiAccess } from "./decode.js";
-import { isControl } from "./names.js";
+import { isControl, purposeName } from "./names.js";
 import { bits, DMI, dmiName, FIRST_GPR, hartRegisterName } from "./registers.js";
-import { KIND, type DebugCapture } from "./types.js";
+import { KIND, type DebugCapture, type Transfer } from "./types.js";
 
 export const CATEGORIES = {
   "memory-write": "Write memory",
@@ -468,6 +468,20 @@ export function analyzeJtag(capture: DebugCapture): JtagTrace {
 /** What a part of the time was spent on. The last three are not JTAG operations. */
 export type Spending = Category | "undecoded" | "usb-control" | "idle";
 
+/** JTAG clock of the session in hertz, or null if it is not known or changed during the capture. */
+export function clockHz(capture: DebugCapture): number | null {
+  const values = capture.sessions.at(-1)?.values;
+  const base = Number(values?.get("base_speed_khz"));
+  const divisor = Number(values?.get("divisor"));
+  const changed = capture.entries.some((e) => e.type === "transfer" && isControl(e) && purposeName(e).startsWith("SETDIV"));
+  return base > 0 && divisor > 0 && !changed ? (base * 1000) / divisor : null;
+}
+
+/** What the time of a transfer was spent on. */
+export function spendingOf(trace: JtagTrace, t: Transfer, entry: number): Spending {
+  return trace.operations[trace.operationOf[entry]!]?.category ?? (isControl(t) ? "usb-control" : "undecoded");
+}
+
 export interface Cost {
   spent: Spending;
   /** Operations, or transfers for what is not one. */
@@ -492,7 +506,7 @@ export function costs(capture: DebugCapture, trace: JtagTrace, t0: number, t1: n
   capture.entries.forEach((e, i) => {
     if (e.type !== "transfer" || e.end <= t0 || e.start >= t1) return;
     const n = trace.operationOf[i]!;
-    const spent: Spending = n >= 0 ? trace.operations[n]!.category : isControl(e) ? "usb-control" : "undecoded";
+    const spent = spendingOf(trace, e, i);
     const gap = inside(end, e.start);
     if (n >= 0 && n === before) add(spent, gap, 0);
     else if (gap > 0) add("idle", gap, 0);

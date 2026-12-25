@@ -1,79 +1,69 @@
 /**
- * Host timeline of the USB/JTAG workspace, with a row for JTAG operations, one for each kind of transfer and one for marks and breaks.
+ * Timeline of the USB/JTAG workspace. The rows go from what the time was for, over operations and JTAG accesses, down to the USB calls, and marks stand above them.
  *
- * A bar of a transfer spans the time the libusb call took on the host. A bar of an operation spans all its transfers. The transfer list below shows the same entries and is their keyboard and screen reader route.
+ * Times are those of the host. The transfer list below shows the same entries and is their keyboard and screen reader route.
  */
 
-import { discontinuityName, type DebugCapture, type Entry, type JtagTrace } from "../../../../src/debug-transport/index.js";
-import { toSeconds } from "../../../core/open-capture.js";
-import { publishWindow } from "../../../core/zoom.js";
+import type { DebugCapture } from "../../../../src/debug-transport/index.js";
+import { formatShort, toSeconds } from "../../../core/open-capture.js";
+import { publishWindow, zoomIn, zoomOut, zoomToFit } from "../../../core/zoom.js";
+import { el } from "../../../trace-ui-toolkit/ui/dom.js";
 import { Pane } from "../../../trace-ui-toolkit/ui/pane.js";
 import { beginFrame, cssVar, drawTimeGrid } from "../../canvas-util.js";
 import type { PaneContext, PaneHandle, PaneIntrospection } from "../types.js";
+import { barSpan, firstBar, timelineFlags, timelineRows, type Bar, type BarRow, type Flag } from "./bars.js";
 import { selectEntry } from "./list-pane.js";
-import { entryClass, isFailed, operationTooltip, spendingColor } from "./rows.js";
+import { TONES, type Tone } from "./rows.js";
 
 const GUTTER_W = 84;
 const RULER_H = 18;
-const ROW_H = 30;
-const BAR_PAD = 6;
-/** Bars are never narrower than this, so that short calls stay visible. */
-const MIN_BAR_W = 2;
-/** The operations have the first row, and {@link ROWS} follow. */
-const ENTRIES_Y = RULER_H + ROW_H;
+const FLAGS_H = 20;
+const NAMED_H = 21;
+const PLAIN_H = 14;
+const ROW_GAP = 4;
+const FONT = "11px system-ui, sans-serif";
+/** Bars below this width are joined with their neighbours, since they could not be told apart. */
+const NARROW = 1.5;
+const MAX_JOINED = 4;
+/** Failures and the selection stay visible however short they are. */
+const MIN_MARKED_W = 3;
 const HIT_SLOP = 4;
 const DRAG_SLOP = 3;
 
-/** Width from which an operation bar holds its name. */
-const MIN_LABEL_W = 48;
-
-const ROWS = ["OUT", "IN", "Control", "Marks"] as const;
-const ROW_OF = { out: 0, in: 1, control: 2, mark: 3, discontinuity: 3 } as const;
-const COLOR_OF = ["--tr-out", "--tr-in", "--tr-control", "--tr-mark"] as const;
-
-/** Start and end of an entry on the time axis, in seconds. */
-function span(e: Entry): [number, number] {
-  return [toSeconds(e.start), toSeconds(e.type === "transfer" ? e.end : e.start)];
-}
-
 export interface TransportTimelineIntrospection extends PaneIntrospection {
-  /** Canvas position of an entry in CSS pixels. */
-  entryAt(index: number): { x: number; y: number };
-  /** Canvas position of the middle of an operation that has transfers of its own. */
-  operationAt(index: number): { x: number; y: number };
+  /** Canvas position of the bar with an entry in the row with this label, in CSS pixels. */
+  barAt(row: string, entry: number): { x: number; y: number };
 }
 
 export function createTransportTimelinePane(ctx: PaneContext): PaneHandle {
-  const pane = new Pane({ id: "transport-timeline", title: "Host timeline", canvas: true, collapsible: false });
   const { store, timeScale, scheduler } = ctx;
+  const button = (text: string, title: string, onclick: () => void): HTMLElement =>
+    el("button", { class: "tr-zoom", type: "button", text, title, "aria-label": title, onclick });
+  const pane = new Pane({
+    id: "transport-timeline",
+    title: "Host timeline",
+    canvas: true,
+    collapsible: false,
+    actions: [
+      button("+", "Zoom in", () => zoomIn(store, timeScale, store.get().cursorTime)),
+      button("−", "Zoom out", () => zoomOut(store, timeScale, store.get().cursorTime)),
+      button("All", "Show the whole capture", () => zoomToFit(store, timeScale)),
+    ],
+  });
   const canvas = pane.canvas!;
   canvas.setAttribute("role", "img");
   canvas.setAttribute("aria-label", "JTAG operations and USB transfers over host time. The transfer list below has the same content.");
 
-  // Entry indices of each row in time order.
-  let rows: number[][] = ROWS.map(() => []);
   let capture: DebugCapture | null = null;
-  let jtag: JtagTrace | null = null;
-  /** Operations with transfers of their own, by the entry they start with. */
-  let operations: number[] = [];
+  let rows: (BarRow & { y: number; height: number })[] = [];
+  let flags: Flag[] = [];
+  let bottom = 0;
 
-  /**
-   * Range of positions in a row that can touch the visible window. `entryOf` gives the entry at which an item starts.
-   *
-   * The driver makes one call at a time, so only the item just before the window can reach into it.
-   */
-  const visibleRange = (row: readonly number[], entryOf = (item: number): number => item): [number, number] => {
-    const firstFrom = (t: number): number => {
-      let lo = 0;
-      let hi = row.length;
-      while (lo < hi) {
-        const mid = (lo + hi) >> 1;
-        if (toSeconds(capture!.entries[entryOf(row[mid]!)]!.start) < t) lo = mid + 1;
-        else hi = mid;
-      }
-      return lo;
-    };
-    return [Math.max(0, firstFrom(timeScale.t0) - 1), firstFrom(timeScale.t1 + timeScale.secondsPerPixel)];
+  const xOf = (ns: number): number => timeScale.timeToX(toSeconds(ns));
+  /** Position of a mark. One at the very end of the view moves in, so that it stays visible. */
+  const flagX = (f: Flag): number => {
+    const x = xOf(capture!.entries[f.entry]!.start);
+    return x <= timeScale.widthPx + 1 ? Math.min(x, timeScale.widthPx - MIN_MARKED_W) : x;
   };
 
   const drawable = {
@@ -84,174 +74,178 @@ export function createTransportTimelinePane(ctx: PaneContext): PaneHandle {
       timeScale.setWidthPx(cssWidth);
       timeScale.setOffsetPx(GUTTER_W);
       drawTimeGrid(frame, timeScale, { labels: true });
+      if (!capture) return;
+
+      const text = cssVar("--text", "#000");
+      const track = cssVar("--lane-stripe", "rgba(90, 100, 115, 0.045)");
+      const error = cssVar("--error", "red");
+      const panel = cssVar("--panel", "#fff");
+      const tones = new Map((Object.keys(TONES) as Tone[]).map((t) => [t, cssVar(`--tr-${t}`, "#888")]));
+      c.font = FONT;
+      c.textBaseline = "middle";
+      c.fillStyle = cssVar("--lane-text", "#444");
+      if (flags.length > 0) c.fillText("Marks", 10, RULER_H + FLAGS_H / 2);
+      for (const { label, y, height } of rows) c.fillText(label, 10, y + height / 2);
 
       c.save();
       c.beginPath();
       c.rect(GUTTER_W, 0, cssWidth - GUTTER_W, cssHeight);
       c.clip();
-      if (capture) {
-        drawLoss(c, capture, cssHeight);
-        drawOperations(c);
-        rows.forEach((row, r) => drawRow(c, capture!, row, r, cssHeight));
+      drawLoss(c, capture);
+      const { selectedEntry } = store.get();
+      for (const row of rows) {
+        c.fillStyle = track;
+        c.fillRect(GUTTER_W, row.y, cssWidth - GUTTER_W, row.height);
+        drawBars(c, capture, row, cssWidth, { tones, text, error, panel });
+        if (selectedEntry !== null) outline(c, capture, row, selectedEntry, text);
       }
-      c.restore();
-
-      c.font = "11px system-ui, sans-serif";
-      c.textBaseline = "middle";
-      ["JTAG", ...ROWS].forEach((label, r) => {
-        const y = RULER_H + r * ROW_H;
-        c.fillStyle = cssVar("--border", "#ccc");
-        c.fillRect(0, y, cssWidth, 1);
-        c.fillStyle = cssVar("--lane-text", "#444");
-        c.fillText(label, 10, y + ROW_H / 2);
+      flags.forEach((f, i) => {
+        const x = flagX(f);
+        c.fillStyle = f.failed ? error : text;
+        c.fillRect(x, RULER_H, MIN_MARKED_W, FLAGS_H);
+        c.globalAlpha = 0.4;
+        c.fillRect(x, RULER_H + FLAGS_H, 1, bottom - RULER_H - FLAGS_H);
+        c.globalAlpha = 1;
+        const next = flags[i + 1];
+        fitText(c, f.text, x + 6, RULER_H + FLAGS_H / 2, (next ? flagX(next) : cssWidth) - x - 10);
       });
+      c.restore();
     },
   };
 
   /** Shade the time from which the full buffer lost records. */
-  const drawLoss = (c: CanvasRenderingContext2D, { end }: DebugCapture, height: number): void => {
+  const drawLoss = (c: CanvasRenderingContext2D, { end }: DebugCapture): void => {
     if (!end || end.firstLost === null) return;
-    const x = timeScale.timeToX(toSeconds(end.firstLost));
+    const x = xOf(end.firstLost);
     c.fillStyle = cssVar("--tl-gap-fill", "rgba(192, 57, 43, 0.09)");
-    c.fillRect(x, 0, Math.max(MIN_BAR_W, timeScale.timeToX(toSeconds(end.time)) - x), height);
+    c.fillRect(x, RULER_H, Math.max(MIN_MARKED_W, xOf(end.time) - x), bottom - RULER_H);
   };
 
-  /** Start and end of an operation on the canvas. */
-  const operationSpan = (n: number): [number, number] => {
-    const { firstEntry, lastEntry } = jtag!.operations[n]!;
-    const x = timeScale.timeToX(span(capture!.entries[firstEntry]!)[0]);
-    return [x, Math.max(x + MIN_BAR_W, timeScale.timeToX(span(capture!.entries[lastEntry]!)[1]))];
-  };
-  const startOf = (n: number): number => jtag!.operations[n]!.firstEntry;
-
-  const drawOperations = (c: CanvasRenderingContext2D): void => {
-    const y = RULER_H + BAR_PAD;
-    const h = ROW_H - 2 * BAR_PAD;
-    const { selectedEntry } = store.get();
-    const selected = selectedEntry === null ? -1 : jtag!.operationOf[selectedEntry]!;
-    const errorColor = cssVar("--error", "red");
-    const textColor = cssVar("--text", "#000");
-    const colors = new Map(["--tr-out", "--tr-in", "--tr-other"].map((name) => [name, cssVar(name, "#888")]));
-    const [first, last] = visibleRange(operations, startOf);
-    c.font = "11px system-ui, sans-serif";
-    c.textBaseline = "middle";
-    let drawnTo = -Infinity;
-    for (let k = first; k < last; k++) {
-      const n = operations[k]!;
-      const o = jtag!.operations[n]!;
-      const [x0, x1] = operationSpan(n);
-      if (x1 <= drawnTo && !o.problem && n !== selected) continue;
-      // A line of background keeps neighbours apart where there is room for it.
-      const x = x0 < drawnTo + 1 && x1 - drawnTo > 2 * MIN_BAR_W ? drawnTo + 1 : x0;
-      drawnTo = Math.max(drawnTo, x1);
-      const color = o.problem ? errorColor : colors.get(spendingColor(o.category))!;
-      const from = Math.max(x, GUTTER_W);
-      const width = Math.min(x1, timeScale.widthPx) - from;
-      const labelled = width >= MIN_LABEL_W;
-      c.fillStyle = color;
-      c.globalAlpha = labelled ? 0.3 : 1;
-      c.fillRect(x, y, x1 - x, h);
-      c.globalAlpha = 1;
-      if (labelled) {
-        c.fillRect(x, y, MIN_BAR_W, h);
-        c.save();
-        c.beginPath();
-        c.rect(from, y, width - 4, h);
-        c.clip();
-        c.fillStyle = textColor;
-        c.fillText(o.title, from + 6, y + h / 2);
-        c.restore();
+  /** Draw a text, cut to `room` pixels, or nothing where only a few letters would fit. */
+  const fitText = (c: CanvasRenderingContext2D, text: string, x: number, y: number, room: number): void => {
+    if (room < 18) return;
+    let shown = text;
+    if (c.measureText(text).width > room) {
+      let lo = 0;
+      let hi = text.length;
+      while (lo < hi) {
+        const mid = (lo + hi + 1) >> 1;
+        if (c.measureText(`${text.slice(0, mid)}…`).width <= room) lo = mid;
+        else hi = mid - 1;
       }
-      if (n === selected) {
-        c.strokeStyle = textColor;
-        c.lineWidth = 2;
-        c.strokeRect(x - 1, y - 2, x1 - x + 2, h + 4);
-      }
+      if (lo < 2) return;
+      shown = `${text.slice(0, lo)}…`;
     }
+    c.fillText(shown, x, y);
   };
 
-  const drawRow = (c: CanvasRenderingContext2D, cap: DebugCapture, row: readonly number[], r: number, height: number): void => {
-    const y = ENTRIES_Y + r * ROW_H + BAR_PAD;
-    const h = ROW_H - 2 * BAR_PAD;
-    const { selectedEntry } = store.get();
-    // Reading a style is slow, so do it once for each row and not for each bar.
-    const color = cssVar(COLOR_OF[r]!, "#888");
-    const errorColor = cssVar("--error", "red");
-    const [first, last] = visibleRange(row);
-    let drawnTo = -Infinity;
-    let labelEnd = GUTTER_W;
-    for (let k = first; k < last; k++) {
-      const index = row[k]!;
-      const e = cap.entries[index]!;
-      const [t0, t1] = span(e);
-      const x = timeScale.timeToX(t0);
-      const w = Math.max(MIN_BAR_W, timeScale.timeToX(t1) - x);
-      const failed = e.type === "transfer" ? isFailed(e) : e.type === "discontinuity";
-      // Zoomed out, many entries share a pixel. Skip those that would not change it.
-      if (x + w <= drawnTo && !failed && index !== selectedEntry && e.type === "transfer") continue;
-      drawnTo = Math.max(drawnTo, x + w);
+  interface Colors {
+    tones: ReadonlyMap<Tone, string>;
+    text: string;
+    error: string;
+    panel: string;
+  }
 
-      c.fillStyle = failed ? errorColor : color;
-      if (e.type === "transfer") {
-        c.fillRect(x, y, w, h);
-      } else {
-        c.globalAlpha = 0.5;
-        c.fillRect(Math.round(x), ENTRIES_Y, 1, height - ENTRIES_Y);
+  const drawBars = (
+    c: CanvasRenderingContext2D,
+    cap: DebugCapture,
+    { bars, short, y, height }: BarRow & { y: number; height: number },
+    right: number,
+    { tones, text, error, panel }: Colors,
+  ): void => {
+    const end = timeScale.t1 * 1e9;
+    const failed: [number, number][] = [];
+    // Joined bars take the color of the longest one.
+    let run: { a: number; b: number; bar: Bar; longest: number; count: number } | null = null;
+    const flush = (): void => {
+      if (!run) return;
+      const a = Math.max(GUTTER_W, run.a);
+      const width = Math.max(0.7, Math.min(right, run.b) - a);
+      const color = tones.get(run.bar.tone)!;
+      if (!short || run.count > 1 || width < 5) {
+        // Outlined bars are pale, so narrow ones beside them must not stand out.
+        c.globalAlpha = short ? 0.55 : 1;
+        c.fillStyle = color;
+        c.fillRect(a, y, width, height);
         c.globalAlpha = 1;
-        c.fillRect(Math.round(x), y, MIN_BAR_W, h);
-        const next = cap.entries[row[k + 1] ?? -1];
-        const limit = Math.min(next ? timeScale.timeToX(toSeconds(next.start)) : Infinity, timeScale.widthPx);
-        const label = e.type === "mark" ? e.text : discontinuityName(e.reason);
-        c.font = "11px system-ui, sans-serif";
-        c.textBaseline = "middle";
-        const width = c.measureText(label).width;
-        // Prefer the right side of the line, and leave the label out where it would cover another one.
-        const at = x + 6 + width < limit ? x + 6 : x - 6 - width;
-        if (at > labelEnd) {
-          c.fillText(label, at, y + h / 2);
-          labelEnd = at + width;
-        }
+      } else {
+        c.beginPath();
+        c.roundRect(a + 0.5, y + 0.5, width - 1, height - 1, 3);
+        c.fillStyle = panel;
+        c.fill();
+        c.globalAlpha = 0.2;
+        c.fillStyle = color;
+        c.fill();
+        c.globalAlpha = 1;
+        c.lineWidth = 1;
+        c.strokeStyle = color;
+        c.stroke();
+        c.fillStyle = text;
+        if (width > 28) fitText(c, short(run.bar), a + 5, y + height / 2 + 0.5, width - 10);
       }
-      if (index === selectedEntry) {
-        c.strokeStyle = cssVar("--text", "#000");
-        c.lineWidth = 2;
-        c.strokeRect(x - 2, y - 2, w + 4, h + 4);
-      }
-    }
-  };
-
-  /** Item of a row whose bar is closest to `x`, or null if none is near. */
-  const nearest = (row: readonly number[], x: number, bar: (item: number) => [number, number], range: [number, number]): number | null => {
-    let best: number | null = null;
-    let bestDistance = HIT_SLOP;
-    for (let k = range[0]; k < range[1]; k++) {
-      const [x0, x1] = bar(row[k]!);
-      const distance = Math.max(x0 - x, x - x1, 0);
-      if (distance < bestDistance) {
-        best = row[k]!;
-        bestDistance = distance;
-      }
-    }
-    return best;
-  };
-
-  const operationAtPoint = (x: number, y: number): number | null =>
-    jtag && x >= GUTTER_W && y >= RULER_H && y < ENTRIES_Y
-      ? nearest(operations, x, operationSpan, visibleRange(operations, startOf))
-      : null;
-
-  /** Entry under a canvas position, or null. An operation gives its first one. */
-  const entryAtPoint = (x: number, y: number): number | null => {
-    const operation = operationAtPoint(x, y);
-    if (operation !== null) return startOf(operation);
-    const row = rows[Math.floor((y - ENTRIES_Y) / ROW_H)];
-    if (!capture || !row || x < GUTTER_W || y < ENTRIES_Y) return null;
-    const bar = (index: number): [number, number] => {
-      const [t0, t1] = span(capture!.entries[index]!);
-      const x0 = timeScale.timeToX(t0);
-      return [x0, Math.max(x0 + MIN_BAR_W, timeScale.timeToX(t1))];
+      run = null;
     };
-    return nearest(row, x, bar, visibleRange(row));
+    for (let k = firstBar(cap, bars, timeScale.t0 * 1e9); k < bars.length; k++) {
+      const bar = bars[k]!;
+      const [from, to] = barSpan(cap, bar);
+      if (from > end) break;
+      const [a, b] = [xOf(from), xOf(to)];
+      if (bar.failed) failed.push([a, b]);
+      if (run && b - a < NARROW && a - run.b < 0.7 && run.b - run.a < MAX_JOINED) {
+        run.b = Math.max(run.b, b);
+        run.count++;
+        if (to - from > run.longest) Object.assign(run, { bar, longest: to - from });
+        continue;
+      }
+      flush();
+      run = { a, b, bar, longest: to - from, count: 1 };
+    }
+    flush();
+    c.fillStyle = error;
+    for (const [a, b] of failed) {
+      // A named bar keeps its text and gets a red edge.
+      c.fillRect(a, y, short ? MIN_MARKED_W : Math.max(MIN_MARKED_W, b - a), height);
+    }
+  };
+
+  /** Frame the bar that holds the selected entry. */
+  const outline = (c: CanvasRenderingContext2D, cap: DebugCapture, row: BarRow & { y: number; height: number }, entry: number, color: string): void => {
+    const e = cap.entries[entry]!;
+    // The purpose says no more about the selection than its operation does.
+    if (e.type !== "transfer" || row === rows[0]) return;
+    const bar = row.bars[firstBar(cap, row.bars, e.end)];
+    if (!bar || bar.first > entry || bar.last < entry) return;
+    const [from, to] = barSpan(cap, bar);
+    // Frames at the edge of the view stay inside of it.
+    const a = Math.max(xOf(from), GUTTER_W + 1);
+    const width = Math.max(MIN_MARKED_W, Math.min(xOf(to), timeScale.widthPx - 1) - a);
+    c.strokeStyle = color;
+    c.lineWidth = 2;
+    c.strokeRect(a, row.y, width, row.height);
+  };
+
+  /** What a canvas position shows and the entry it leads to, or null. */
+  const hit = (x: number, y: number): { entry: number; text: string } | null => {
+    if (!capture || x < GUTTER_W) return null;
+    if (flags.length > 0 && y >= RULER_H && y < RULER_H + FLAGS_H) {
+      const flag = flags.filter((f) => flagX(f) - HIT_SLOP <= x).at(-1);
+      return flag ? { entry: flag.entry, text: flag.text } : null;
+    }
+    const row = rows.find((r) => y >= r.y && y < r.y + r.height);
+    if (!row) return null;
+    const time = timeScale.xToTime(x) * 1e9;
+    const slop = timeScale.secondsPerPixel * HIT_SLOP * 1e9;
+    let best: { bar: Bar; distance: number } | null = null;
+    for (let k = firstBar(capture, row.bars, time - slop); k < row.bars.length; k++) {
+      const bar = row.bars[k]!;
+      const [from, to] = barSpan(capture, bar);
+      if (from > time + slop) break;
+      const distance = Math.max(from - time, time - to, 0);
+      if (!best || distance < best.distance) best = { bar, distance };
+    }
+    if (!best) return null;
+    const [from, to] = barSpan(capture, best.bar);
+    return { entry: best.bar.first, text: `${row.text(best.bar)}\n${formatShort(to - from)}` };
   };
 
   const local = (e: MouseEvent): { x: number; y: number } => {
@@ -269,9 +263,9 @@ export function createTransportTimelinePane(ctx: PaneContext): PaneHandle {
   canvas.addEventListener("pointermove", (e) => {
     const { x, y } = local(e);
     if (!press) {
-      canvas.style.cursor = entryAtPoint(x, y) === null ? "" : "pointer";
-      const operation = operationAtPoint(x, y);
-      canvas.title = operation === null ? "" : operationTooltip(jtag!.operations[operation]!);
+      const found = hit(x, y);
+      canvas.style.cursor = found ? "pointer" : "";
+      canvas.title = found?.text ?? "";
       return;
     }
     if (Math.abs(x - press.x) > DRAG_SLOP) press.dragging = true;
@@ -284,7 +278,7 @@ export function createTransportTimelinePane(ctx: PaneContext): PaneHandle {
   canvas.addEventListener("pointerup", (e) => {
     if (press && !press.dragging) {
       const { x, y } = local(e);
-      selectEntry(store, entryAtPoint(x, y));
+      selectEntry(store, hit(x, y)?.entry ?? null);
     }
     press = null;
   });
@@ -305,21 +299,25 @@ export function createTransportTimelinePane(ctx: PaneContext): PaneHandle {
 
   scheduler.add(drawable);
   pane.onResize(() => scheduler.requestDraw(drawable));
-  store.select(["debugCapture"], (s) => {
-    capture = s.debugCapture;
-    jtag = s.jtag;
-    operations = (jtag?.operations ?? []).flatMap((o, n) => (o.transfers > 0 ? [n] : []));
-    rows = ROWS.map(() => []);
-    capture?.entries.forEach((e, i) => rows[ROW_OF[entryClass(e)]]!.push(i));
-    // The writer records in time order, but a damaged file may not hold it.
-    for (const row of rows) row.sort((a, b) => capture!.entries[a]!.start - capture!.entries[b]!.start);
+  store.select(["debugCapture"], ({ debugCapture, jtag }) => {
+    capture = debugCapture;
+    flags = capture ? timelineFlags(capture) : [];
+    bottom = RULER_H + (flags.length > 0 ? FLAGS_H + ROW_GAP : 0);
+    rows = (capture && jtag ? timelineRows(capture, jtag) : []).map((row) => {
+      const y = bottom;
+      const height = row.short ? NAMED_H : PLAIN_H;
+      bottom += height + ROW_GAP;
+      return { ...row, y, height };
+    });
+    pane.body.style.flexBasis = `${bottom + ROW_GAP}px`;
     scheduler.requestDraw(drawable);
   });
   store.select(["view"], () => scheduler.requestDraw(drawable));
-  store.select(["selectedEntry"], (s) => {
-    const e = s.selectedEntry === null ? undefined : s.debugCapture?.entries[s.selectedEntry];
+  store.select(["selectedEntry"], ({ selectedEntry, debugCapture }) => {
+    const e = selectedEntry === null ? undefined : debugCapture?.entries[selectedEntry];
     if (e) {
-      const [t0, t1] = span(e);
+      const t0 = toSeconds(e.start);
+      const t1 = toSeconds(e.type === "transfer" ? e.end : e.start);
       if (t1 < timeScale.t0 || t0 > timeScale.t1) {
         timeScale.zoomToSpan(timeScale.spanSeconds, t0);
         publishWindow(store, timeScale);
@@ -333,13 +331,10 @@ export function createTransportTimelinePane(ctx: PaneContext): PaneHandle {
     widthPx: canvas.clientWidth,
     secondsPerPixel: timeScale.secondsPerPixel,
     timeAtX: (x) => timeScale.xToTime(x),
-    entryAt: (index) => {
-      const e = capture!.entries[index]!;
-      return { x: timeScale.timeToX(toSeconds(e.start)) + 1, y: ENTRIES_Y + (ROW_OF[entryClass(e)] + 0.5) * ROW_H };
-    },
-    operationAt: (index) => {
-      const [x0, x1] = operationSpan(index);
-      return { x: (x0 + x1) / 2, y: RULER_H + ROW_H / 2 };
+    barAt: (label, entry) => {
+      const row = rows.find((r) => r.label === label)!;
+      const [from, to] = barSpan(capture!, row.bars.find((b) => b.first <= entry && b.last >= entry)!);
+      return { x: (xOf(from) + xOf(to)) / 2, y: row.y + row.height / 2 };
     },
   });
   return { pane, drawable, introspect };

@@ -10,6 +10,7 @@ import { analyzeJtag } from "../../src/debug-transport/index.js";
 import { captureFrom, captureNotices } from "../../web/core/open-capture.js";
 import { accessesOf, accessToRow, operationFields } from "../../web/ui/panes/transport/accesses.js";
 import { entryFields, hexLines, hiddenBytes, payloadNote, sessionFields } from "../../web/ui/panes/transport/details.js";
+import { barSpan, firstBar, timelineFlags, timelineRows } from "../../web/ui/panes/transport/bars.js";
 import { entryToRow, gapNs, neighbour } from "../../web/ui/panes/transport/rows.js";
 
 const DIR = join(dirname(fileURLToPath(import.meta.url)), "../fixtures/debug-transport");
@@ -68,7 +69,7 @@ describe("entryToRow", () => {
       result: "OK",
       purpose: "Response",
       data: "00 00 00 00 00 80 e8 00 10 40 04",
-      cls: "in",
+      cls: "control",
       failed: false,
       continued: true,
     });
@@ -130,11 +131,13 @@ describe("inspector JTAG content", () => {
 
   it("divides the time of the operation", () => {
     const c = load("halt");
-    const fields = new Map(operationFields(analyzeJtag(c), 6));
+    const fields = new Map(operationFields(c, analyzeJtag(c), 6));
     assert.equal(fields.get("Operation"), "halt the hart → halted");
-    assert.equal(fields.get("Transfers"), "8");
+    assert.match(fields.get("Total time")!, /^11\.\d+ ms for 8 transfers$/);
+    assert.match(fields.get("Sending")!, / in 4 calls, \d+ bytes$/);
     assert.match(fields.get("Between calls")!, /^10\.\d+ ms$/);
-    assert.deepEqual(operationFields(analyzeJtag(c), 0), []);
+    assert.match(fields.get("JTAG clocks")!, /^\d+, which take .* at 24 MHz$/);
+    assert.deepEqual(operationFields(c, analyzeJtag(c), 0), []);
   });
 });
 
@@ -178,5 +181,47 @@ describe("inspector details", () => {
     const fields = new Map(sessionFields(load("halt")));
     assert.equal(fields.get("base_speed_khz"), "24000");
     assert.match(fields.get("esp32c5.tap1")!, /^5-bit IR 0x11, IDCODE 0x00017c25$/);
+  });
+});
+
+describe("timeline rows", () => {
+  const rows = (name: string) => {
+    const c = load(name);
+    return { c, rows: new Map(timelineRows(c, analyzeJtag(c)).map((r) => [r.label, r])) };
+  };
+
+  it("goes from the purpose down to the calls", () => {
+    const { rows: r } = rows("halt");
+    const texts = (label: string): string[] => r.get(label)!.bars.map(r.get(label)!.short!);
+    assert.deepEqual([...r.keys()], ["What for", "Operations", "JTAG", "USB out", "USB in"]);
+    assert.deepEqual(texts("What for"), ["Hart control"]);
+    assert.deepEqual(texts("Operations"), ["read the hart status → running", "halt the hart → halted"]);
+    assert.deepEqual(texts("JTAG"), [
+      "select IR 0x10 and 2 more",
+      "read dmstatus = 0x00400ca2",
+      "write dmcontrol = 0x80000001",
+      "select IR 0x10 and 2 more",
+      "read dmstatus = 0x004003a2",
+      "write dmcontrol = 0x00000001",
+    ]);
+    assert.equal(r.get("USB out")!.bars.length + r.get("USB in")!.bars.length, 12);
+  });
+
+  it("shows each transfer once, and failures and breaks as such", () => {
+    const { c, rows: r } = rows("failed-in");
+    const calls = [...r.get("USB out")!.bars, ...r.get("USB in")!.bars];
+    assert.equal(calls.length, c.transferCount);
+    assert.deepEqual(calls.filter((b) => b.failed).map((b) => b.first), [1]);
+    assert.deepEqual(r.get("What for")!.bars.map((b) => b.tone), ["control", "lost", "adapter", "other"]);
+    assert.deepEqual(timelineFlags(c).map((f) => f.text), ["USB recovery started", "USB recovery succeeded"]);
+  });
+
+  it("finds the first bar in view", () => {
+    const { c, rows: r } = rows("halt");
+    const { bars } = r.get("USB in")!;
+    const [from, to] = barSpan(c, bars[2]!);
+    assert.equal(firstBar(c, bars, from), 2);
+    assert.equal(firstBar(c, bars, to + 1), 3);
+    assert.equal(firstBar(c, bars, Infinity), bars.length);
   });
 });

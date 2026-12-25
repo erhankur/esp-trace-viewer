@@ -7,6 +7,7 @@ import {
   kindName,
   purposeName,
   resultName,
+  spendingOf,
   KIND,
   type Entry,
   type JtagTrace,
@@ -14,7 +15,7 @@ import {
   type Spending,
   type Transfer,
 } from "../../../../src/debug-transport/index.js";
-import { formatNs } from "../../../core/open-capture.js";
+import { formatNs, formatShort } from "../../../core/open-capture.js";
 
 /** Payload bytes shown in the list. The inspector shows all of them. */
 const PREVIEW_BYTES = 16;
@@ -33,7 +34,7 @@ export interface EntryRow {
   /** Why the driver made the transfer. */
   purpose: string;
   data: string;
-  cls: "out" | "in" | "control" | "mark" | "discontinuity";
+  cls: Tone | "mark" | "discontinuity";
   /** Whether the call failed or moved fewer bytes than requested by an OUT. */
   failed: boolean;
   /** Whether the operation began in an earlier transfer. */
@@ -45,11 +46,6 @@ export const isOut = (t: Transfer): boolean => t.kind === KIND.BULK_OUT || t.kin
 /** A short IN is normal, because the driver asks for a whole packet. A short OUT is not. */
 export const isFailed = (t: Transfer): boolean => t.result !== 0 || (isOut(t) && t.actual < t.requested);
 
-export function entryClass(e: Entry): EntryRow["cls"] {
-  if (e.type !== "transfer") return e.type;
-  return e.kind === KIND.BULK_OUT ? "out" : e.kind === KIND.BULK_IN ? "in" : "control";
-}
-
 export function spendingName(spent: Spending): string {
   switch (spent) {
     case "undecoded": return "Not decoded";
@@ -59,16 +55,36 @@ export function spendingName(spent: Spending): string {
   }
 }
 
-/** Color of an operation or of another part of the time. Writes and reads have the colors of OUT and IN. */
-export function spendingColor(spent: Spending): string {
-  if (spent === "memory-write" || spent === "register-write") return "--tr-out";
-  if (spent === "memory-read" || spent === "register-read") return "--tr-in";
-  return "--tr-other";
+/** Kinds of work that share a color on the timeline, in the list and in the cost table, with their names. */
+export const TONES = {
+  memory: "Memory",
+  registers: "Registers",
+  control: "Hart control",
+  other: "Other JTAG",
+  adapter: "Adapter setup",
+  lost: "Not decoded",
+} as const;
+
+export type Tone = keyof typeof TONES;
+
+export function toneOf(spent: Spending): Tone {
+  switch (spent) {
+    case "memory-read":
+    case "memory-write":
+    case "fence": return "memory";
+    case "register-read":
+    case "register-write": return "registers";
+    case "control":
+    case "status": return "control";
+    case "usb-control": return "adapter";
+    case "undecoded": return "lost";
+    default: return "other";
+  }
 }
 
 /** Name and time of an operation, with its problem if it had one. */
 export function operationTooltip(o: Operation): string {
-  const line = `${o.title}\n${formatNs(operationNs(o))} in ${o.transfers} transfers`;
+  const line = `${o.title}\n${formatShort(operationNs(o))} in ${o.transfers} transfers`;
   return o.problem ? `${line}\n${o.problem}` : line;
 }
 
@@ -101,7 +117,6 @@ function operationText(trace: JtagTrace, index: number): string {
 
 export function entryToRow(entries: readonly Entry[], trace: JtagTrace, index: number): EntryRow {
   const e = entries[index]!;
-  const cls = entryClass(e);
   if (e.type !== "transfer") {
     return {
       num: "",
@@ -114,7 +129,7 @@ export function entryToRow(entries: readonly Entry[], trace: JtagTrace, index: n
       result: "",
       purpose: "",
       data: "",
-      cls,
+      cls: e.type,
       failed: false,
       continued: false,
     };
@@ -132,7 +147,7 @@ export function entryToRow(entries: readonly Entry[], trace: JtagTrace, index: n
     result: resultName(e.result),
     purpose: purposeName(e),
     data: e.payload.length > PREVIEW_BYTES ? `${preview} …` : preview,
-    cls,
+    cls: toneOf(spendingOf(trace, e, index)),
     failed: isFailed(e),
     continued: (trace.operations[trace.operationOf[index]!]?.firstEntry ?? index) !== index,
   };
