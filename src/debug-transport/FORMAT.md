@@ -329,6 +329,6 @@ A successful bulk OUT shows that the adapter accepted the bytes. It does not sho
 
 ## Fixtures
 
-`test/fixtures/debug-transport/` holds synthetic captures and `manifest.json` with their SHA-256 digests. `scripts/gen-debug-transport-fixtures.ts` writes them. Any change to this format changes both. OpenOCD keeps a copy of the captures and the manifest, and its tests compare digests.
+`test/fixtures/debug-transport/` holds synthetic captures and `manifest.json` with their SHA-256 digests. `scripts/gen-debug-transport-fixtures.ts` writes them. Any change to this format changes both. OpenOCD keeps a copy of the captures its writer can produce, and its tests record the same data and compare the files.
 
 This document, the captures and the manifest are licensed under MIT OR Apache-2.0, so other projects can copy them. The licence texts are in `LICENSE-MIT` in this directory and `LICENSE` at the repository root.
