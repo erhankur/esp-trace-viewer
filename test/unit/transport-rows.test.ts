@@ -136,7 +136,7 @@ describe("inspector JTAG content", () => {
     assert.match(fields.get("Total time")!, /^11\.\d+ ms for 8 transfers$/);
     assert.match(fields.get("Sending")!, / in 4 calls, \d+ bytes$/);
     assert.match(fields.get("Between calls")!, /^10\.\d+ ms$/);
-    assert.match(fields.get("JTAG clocks")!, /^\d+, which take .* at 24 MHz$/);
+    assert.match(fields.get("JTAG clocks")!, /^\d+, which alone would take .* at 24 MHz$/);
     assert.deepEqual(operationFields(c, analyzeJtag(c), 0), []);
   });
 });

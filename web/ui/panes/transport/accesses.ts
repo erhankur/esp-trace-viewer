@@ -87,7 +87,7 @@ export function operationFields(c: DebugCapture, trace: JtagTrace, index: number
   const calls = (ns: number, way: typeof sent): string =>
     `${formatShort(ns)} in ${groupThousands(way.calls)} calls, ${groupThousands(way.bytes)} bytes`;
   const hz = clockHz(c);
-  const least = hz === null ? "" : `, which take ${formatShort((clocks / hz) * 1e9)} at ${hz / 1e6} MHz`;
+  const least = hz === null ? "" : `, which alone would take ${formatShort((clocks / hz) * 1e9)} at ${hz / 1e6} MHz`;
   return [
     ["Operation", o.title],
     ["Total time", `${formatShort(operationNs(o))} for ${groupThousands(o.transfers)} transfers`],

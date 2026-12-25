@@ -1,10 +1,10 @@
 /**
  * Table of the USB/JTAG workspace that says where the host time went.
  *
- * It divides the whole capture, the visible window or the time between two marks among the kinds of JTAG operations, and lists the slowest operations. Picking one selects its first transfer.
+ * It divides the time of the whole capture among the kinds of JTAG operations, and lists the slowest operations. Picking one selects its first transfer.
  */
 
-import { costs, operationNs, type DebugCapture, type JtagTrace, type Spending } from "../../../../src/debug-transport/index.js";
+import { costs, operationNs, type JtagTrace, type Spending } from "../../../../src/debug-transport/index.js";
 import { formatShort } from "../../../core/open-capture.js";
 import { clear, el } from "../../../trace-ui-toolkit/ui/dom.js";
 import { Pane } from "../../../trace-ui-toolkit/ui/pane.js";
@@ -16,53 +16,23 @@ const swatch = (spent: Spending): string => (spent === "idle" ? "transparent" : 
 
 const SLOWEST = 20;
 
-interface Scope {
-  label: string;
-  /** Range in nanoseconds, or null for the visible window. */
-  range: readonly [number, number] | null;
-}
-
-/** The whole capture, the visible window, and the time from each mark to the next. */
-function scopes(c: DebugCapture): Scope[] {
-  const marks = c.entries.flatMap((e) => (e.type === "mark" ? [e] : []));
-  return [
-    { label: "Whole capture", range: [0, c.durationNs] },
-    { label: "Visible time", range: null },
-    ...marks.slice(1).map((m, i): Scope => ({ label: `${marks[i]!.text} → ${m.text}`, range: [marks[i]!.start, m.start] })),
-  ];
-}
-
-/** The operations that begin in a range, with the slowest first. */
-function slowest(c: DebugCapture, trace: JtagTrace, t0: number, t1: number, kind: Spending | null): number[] {
+/** The operations of a kind, or all of them, with the slowest first. */
+function slowest(trace: JtagTrace, kind: Spending | null): number[] {
   return trace.operations
-    .flatMap((o, n) => {
-      const { start } = c.entries[o.firstEntry]!;
-      return o.transfers > 0 && start >= t0 && start < t1 && (kind === null || o.category === kind) ? [n] : [];
-    })
+    .flatMap((o, n) => (o.transfers > 0 && (kind === null || o.category === kind) ? [n] : []))
     .sort((a, b) => operationNs(trace.operations[b]!) - operationNs(trace.operations[a]!));
 }
 
 export function createTransportCostsPane(ctx: PaneContext): PaneHandle {
   const pane = new Pane({ id: "transport-costs", title: "Where the time went", collapsible: false });
-  const { store, timeScale } = ctx;
+  const { store } = ctx;
   pane.body.classList.add("tr-costs");
 
-  let options: Scope[] = [];
-  let scope = 0;
   /** The kind whose operations are listed, or null for all of them. */
   let kind: Spending | null = null;
 
-  const picker = el("select", {
-    class: "tr-scope",
-    "data-testid": "transport-scope",
-    "aria-label": "Time to divide",
-    onchange: () => {
-      scope = picker.selectedIndex;
-      render();
-    },
-  });
   const content = el("div");
-  pane.body.append(picker, content);
+  pane.body.append(content);
 
   const table = (label: string, head: string[], rows: HTMLElement[]): HTMLElement =>
     el("table", { "aria-label": label }, [
@@ -83,11 +53,10 @@ export function createTransportCostsPane(ctx: PaneContext): PaneHandle {
     const focused = content.contains(document.activeElement) ? document.activeElement!.getAttribute("data-key") : null;
     clear(content);
     if (!c || !jtag) return;
-    const [t0, t1] = options[scope]!.range ?? [timeScale.t0 * 1e9, timeScale.t1 * 1e9];
-    const total = t1 - t0;
+    const total = c.durationNs;
     const share = (ns: number): string => (total > 0 ? `${((100 * ns) / total).toFixed(1)} %` : "");
 
-    const parts = costs(c, jtag, t0, t1);
+    const parts = costs(c, jtag, 0, total);
     const partRows = parts.map((p) => {
       const listed = jtag.operations.some((o) => o.category === p.spent);
       const name = spendingName(p.spent);
@@ -107,7 +76,7 @@ export function createTransportCostsPane(ctx: PaneContext): PaneHandle {
     partRows.push(el("tr", { class: "tr-total" }, ["Total", "", formatShort(total), ""].map((text) => el("td", { text }))));
     content.append(table("Host time by kind of operation", ["Kind", "Count", "Time", "Share"], partRows));
 
-    const operations = slowest(c, jtag, t0, t1, kind);
+    const operations = slowest(jtag, kind);
     if (operations.length > 0) {
       const selected = selectedEntry === null ? -1 : jtag.operationOf[selectedEntry]!;
       content.append(
@@ -134,18 +103,11 @@ export function createTransportCostsPane(ctx: PaneContext): PaneHandle {
     pane.body.scrollTop = scrollTop;
   }
 
-  store.select(["debugCapture"], ({ debugCapture }) => {
-    options = debugCapture ? scopes(debugCapture) : [];
-    scope = 0;
+  store.select(["debugCapture"], () => {
     kind = null;
-    clear(picker);
-    picker.append(...options.map((o) => el("option", { text: o.label })));
     render();
     pane.body.scrollTop = 0;
   });
   store.select(["selectedEntry"], render);
-  store.select(["view"], () => {
-    if (options[scope]?.range === null) render();
-  });
   return { pane };
 }
