@@ -90,6 +90,7 @@ export function classFilterItems(store: Store): MenuItem[] {
 export function installFilterAccelerators(store: Store): () => void {
   // Global accelerator shortcuts: Option-Space resets filters, Option-Cmd-<key> solos an event class. Ignored when focus is inside text inputs.
   const onAccel = (e: KeyboardEvent): void => {
+    if (store.get().debugCapture) return; // A USB/JTAG capture has no event classes.
     const target = e.target as HTMLElement | null;
     if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) {
       return;

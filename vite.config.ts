@@ -5,7 +5,7 @@
  * 1. The `src/trace` parser uses explicit `.js` import specifiers (TypeScript
  *    `moduleResolution: Bundler`). `jsToTs` resolves those to the sibling `.ts`
  *    source so the viewer can import the parser directly.
- * 2. The committed `.svdat` fixtures live under `test/fixtures/`. `serveFixtures`
+ * 2. The committed fixtures live under `test/fixtures/`. `serveFixtures`
  *    exposes them at `/fixtures/...` in dev so the app (and Playwright) can fetch
  *    them without copying binaries into the web root.
  */
@@ -31,7 +31,7 @@ function jsToTs(): Plugin {
   };
 }
 
-/** Serve `test/fixtures/traces/*.svdat` at `/fixtures/traces/...` in dev. */
+/** Serve the files under `test/fixtures/` at `/fixtures/...` in dev. */
 function serveFixtures(): Plugin {
   return {
     name: "trace-viewer:serve-fixtures",

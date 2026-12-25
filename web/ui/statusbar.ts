@@ -1,5 +1,5 @@
 /**
- * Bottom status bar: the shell's passive readouts, shared by both workspaces.
+ * Bottom status bar: the shell's passive readouts, shared by all workspaces.
  *
  * Left to right: source file, the loaded ELF, event count, capture length, the visible time range, the A and B reference markers with their delta, and how many lanes the timeline is showing. Load errors take over the right-hand end.
  *
@@ -42,6 +42,10 @@ export function createStatusBar(store: Store): HTMLElement {
       events.textContent = `${groupThousands(s.model.events.length)} events`;
       duration.textContent = `${formatDuration(s.domain.end - s.domain.start)} capture`;
       source.textContent = s.sourceNames.length ? s.sourceNames.join(", ") : "";
+    } else if (s.debugCapture) {
+      events.textContent = `${groupThousands(s.debugCapture.transferCount)} transfers`;
+      duration.textContent = `${formatDuration(s.domain.end - s.domain.start)} capture`;
+      source.textContent = s.sourceNames.join(", ");
     } else {
       events.textContent = "No trace loaded";
       duration.textContent = "";
@@ -62,6 +66,7 @@ export function createStatusBar(store: Store): HTMLElement {
    * The first two reference markers in time order, labelled A and B, with the interval between them.
    */
   const renderRefs = (): void => {
+    refs.hidden = store.get().debugCapture !== null;
     const ordered = sortedByTime(store.get().references);
     const res = store.get().timeResolution;
     const a = ordered[0];
@@ -99,9 +104,9 @@ export function createStatusBar(store: Store): HTMLElement {
   renderRefs();
   renderLanes();
   renderElf();
-  store.select(["model", "domain", "sourceNames", "loadError"], render);
+  store.select(["model", "debugCapture", "domain", "sourceNames", "loadError"], render);
   store.select(["view", "timeResolution"], renderRange);
-  store.select(["references", "timeResolution"], renderRefs);
+  store.select(["references", "timeResolution", "debugCapture"], renderRefs);
   store.select(["laneLayout", "groupsOff", "filters", "model"], renderLanes);
   store.select(["elf"], renderElf);
   return bar;

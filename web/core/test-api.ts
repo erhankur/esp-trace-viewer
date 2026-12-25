@@ -12,7 +12,7 @@ import { loadFixture } from "./fixtures.js";
 import { zoomToRange } from "./zoom.js";
 import type { RafScheduler } from "../trace-ui-toolkit/raf-scheduler.js";
 import type { EventClass } from "./event-class.js";
-import type { AppState, ReferenceMarker } from "./store.js";
+import type { AppState, ReferenceMarker, Workspace } from "./store.js";
 import type { LaneLayout } from "./lanes/types.js";
 import type { TimeScale } from "../trace-ui-toolkit/time-scale.js";
 import type { PaneIntrospection } from "../ui/panes/types.js";
@@ -21,6 +21,10 @@ import type { PaneIntrospection } from "../ui/panes/types.js";
 export interface StateSnapshot {
   /** Number of events in the loaded model. 0 if no model is loaded. */
   eventCount: number;
+  workspace: Workspace;
+  /** Number of USB transfers in the open capture, or `null` if none is open. */
+  transferCount: number | null;
+  selectedEntry: number | null;
   sourceNames: string[];
   loadError: string | null;
   view: { t0: number; t1: number };
@@ -86,6 +90,9 @@ declare global {
 function snapshotState(s: AppState): StateSnapshot {
   return {
     eventCount: s.model?.events.length ?? 0,
+    workspace: s.workspace,
+    transferCount: s.debugCapture?.transferCount ?? null,
+    selectedEntry: s.selectedEntry,
     sourceNames: s.sourceNames,
     loadError: s.loadError,
     view: { t0: s.view.t0, t1: s.view.t1 },
@@ -132,7 +139,7 @@ export function installTestApi(opts: {
   };
 
   window.__traceViewer = {
-    version: 5,
+    version: 6,
     state: () => snapshotState(app.store.get()),
     view: () => snapshotView(app.timeScale),
     whenSettled: settled,

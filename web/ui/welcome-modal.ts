@@ -77,7 +77,7 @@ export function createWelcomeModal(routes: WelcomeRoutes): WelcomeModalHandle {
       testid: "welcome-open",
       icon: "📂",
       title: "Open a trace from this PC",
-      desc: "Load a .svdat file you already have.",
+      desc: "Load a .svdat or .oujt file you already have.",
       onSelect: routes.onOpenFromPc,
     },
   ];

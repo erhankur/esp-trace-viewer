@@ -59,7 +59,7 @@ export async function gotoEmptyApp(page: Page): Promise<void> {
 
 /** Open a `.svdat` file through the real Open picker (the `.svdat` file input). */
 export async function openSvdatFile(page: Page, path: string): Promise<void> {
-  await page.locator('input[accept=".svdat"]').setInputFiles(path);
+  await page.locator('input[accept*=".svdat"]').setInputFiles(path);
   // The picker handler reads the file asynchronously before publishing the model.
   // Wait for the model to load into the store before settling.
   await page.waitForFunction(() => window.__traceViewer!.state().eventCount > 0);

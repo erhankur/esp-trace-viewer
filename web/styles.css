@@ -916,6 +916,66 @@ body.resizing-row * {
   color: var(--text-dim);
 }
 
+/* ---- USB/JTAG workspace -------------------------------------------------- */
+
+.workspace-transport {
+  --tr-out: #4a90d9;
+  --tr-in: #3fae6b;
+  --tr-control: #b07ad0;
+  --tr-mark: #e0922f;
+  display: flex;
+  flex-direction: column;
+}
+
+.workspace-transport > :last-child {
+  flex: 1;
+  min-height: 0;
+}
+
+.transport-notices {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel-2);
+  color: var(--text-dim);
+}
+
+.transport-notice.is-incomplete {
+  color: var(--error);
+}
+
+.tr-num { width: 48px; text-align: right; color: var(--text-dim); }
+.tr-time { width: 120px; text-align: right; }
+.tr-gap { width: 104px; text-align: right; color: var(--text-dim); }
+.tr-kind { width: 88px; }
+.tr-purpose { width: 156px; }
+.tr-bytes { width: 72px; text-align: right; }
+.tr-duration { width: 104px; text-align: right; }
+.tr-result { width: 72px; }
+.tr-data { flex: 1 1 220px; min-width: 220px; color: var(--text-dim); }
+
+.tr-cls-out { --ev-accent: var(--tr-out); }
+.tr-cls-in { --ev-accent: var(--tr-in); }
+.tr-cls-control { --ev-accent: var(--tr-control); }
+.tr-cls-mark { --ev-accent: var(--tr-mark); }
+.tr-cls-discontinuity { --ev-accent: var(--error); }
+
+.tr-cls-mark .tr-data { color: var(--text); }
+
+.tr-cls-discontinuity .tr-kind,
+.tr-cls-discontinuity .tr-data,
+.is-failed .tr-bytes,
+.is-failed .tr-result { color: var(--error); }
+
+.workspace-transport .ev-sizer,
+.workspace-transport .ev-body,
+.workspace-transport .ev-row {
+  min-width: 1060px;
+}
+
 /* ---- logs pane ---------------------------------------------------------- */
 
 /* Virtualized log table structure matching `.ev-*`. */

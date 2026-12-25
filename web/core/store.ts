@@ -7,6 +7,7 @@
  */
 
 import type { ElfSymbols } from "../../src/elf/index.js";
+import type { DebugCapture } from "../../src/debug-transport/index.js";
 import type { TraceModel } from "../../src/trace/index.js";
 import type { ContextType } from "./context-type.js";
 import type { ContextRole } from "./lanes/context-role.js";
@@ -47,8 +48,12 @@ export interface LaneState {
   role: ContextRole;
 }
 
-/** Analysis surface shown in the shell. One workspace is visible at a time. */
-export type Workspace = "timeline" | "statistics";
+/**
+ * Analysis surface shown in the shell. One workspace is visible at a time.
+ *
+ * `transport` belongs to USB/JTAG captures, and the others to traces.
+ */
+export type Workspace = "timeline" | "statistics" | "transport";
 
 /** Edge the Events/Logs dock is attached to. */
 export type DockSide = "right" | "bottom";
@@ -97,8 +102,12 @@ export interface Filters {
 
 /** Shared application state object. */
 export interface AppState {
-  /** Currently loaded trace model, or `null` if no file is open. */
+  /** Currently loaded trace model, or `null` if no trace is open. */
   model: TraceModel | null;
+  /** Open USB/JTAG transport capture, or `null`. A trace and a capture are never open together. */
+  debugCapture: DebugCapture | null;
+  /** Index of the selected entry of {@link debugCapture}, or `null`. */
+  selectedEntry: number | null;
   /**
    * Loaded application ELF state, or `null` if absent. Carries across trace loads, until the trace is
    * cleared or a newly opened capture turns out not to be the build the ELF came from.
@@ -156,10 +165,12 @@ export interface AppState {
   timeResolution: number;
 }
 
-/** Return the initial application state before file loading. */
-export function initialState(): AppState {
+/** State that belongs to the open file, as it is while none is open. */
+export function noDocument() {
   return {
     model: null,
+    debugCapture: null,
+    selectedEntry: null,
     elf: null,
     sourceNames: [],
     loadError: null,
@@ -169,6 +180,19 @@ export function initialState(): AppState {
     selectedEventIndex: null,
     selectionAnchorIndex: null,
     selectedContext: null,
+    references: [],
+    laneLayout: { version: LANE_LAYOUT_VERSION, roots: [] },
+    timeResolution: 0,
+  } satisfies Partial<AppState>;
+}
+
+/** Whether a trace or a capture is open. */
+export const hasDocument = (s: AppState): boolean => s.model !== null || s.debugCapture !== null;
+
+/** Return the initial application state before file loading. */
+export function initialState(): AppState {
+  return {
+    ...noDocument(),
     filters: { text: "", cores: new Set(), classes: new Set() },
     workspace: "timeline",
     dock: { side: "right", tab: "events", hidden: false },
@@ -179,9 +203,6 @@ export function initialState(): AppState {
     laneDensity: 20,
     overview: true,
     groupsOff: new Set(),
-    references: [],
-    laneLayout: { version: LANE_LAYOUT_VERSION, roots: [] },
-    timeResolution: 0,
   };
 }
 

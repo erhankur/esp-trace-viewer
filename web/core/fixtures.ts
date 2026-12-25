@@ -1,5 +1,5 @@
 /**
- * Committed `.svdat` fixtures and loading helpers.
+ * Committed `.svdat` and `.oujt` fixtures and loading helpers.
  *
  * The application opens fixtures deterministically by name via `?fixture=`, the demo trace picker in the welcome modal, or the test API (`window.__traceViewer.loadFixture`).
  *
@@ -23,7 +23,7 @@ import zephyrElfUrl from "../../test/fixtures/traces/zephyr.elf?url";
 
 /** Committed fixture definition specifying asset URLs and display filenames. */
 interface Fixture {
-  /** URLs to fetch `.svdat` files in core order. */
+  /** URLs to fetch the files in core order. */
   urls: string[];
   /** Display filenames for the status bar and trace export. */
   files: string[];
@@ -38,6 +38,11 @@ function dev(...files: string[]): Fixture {
   return { urls: files.map((f) => `/fixtures/traces/${f}`), files };
 }
 
+/** Create a fixture definition for a synthetic USB/JTAG capture, served like {@link dev}. */
+function transport(name: string): Fixture {
+  return { urls: [`/fixtures/debug-transport/${name}.oujt`], files: [`${name}.oujt`] };
+}
+
 /** Mapping from fixture names to fixture configurations in core order. */
 export const FIXTURES: Record<string, Fixture> = {
   "p4-mcore": dev("p4-mcore.svdat"),
@@ -45,6 +50,10 @@ export const FIXTURES: Record<string, Fixture> = {
   "elf-id": dev("elf-id.svdat"),
   // Synthetic dual-core trace with svOverflow packets and 10 ms gaps around them.
   overflow: dev("overflow.svdat"),
+  "usb-halt": transport("halt"),
+  "usb-failed-in": transport("failed-in"),
+  "usb-overflow": transport("overflow"),
+  "usb-truncated": transport("truncated"),
   // Bundled demo traces imported as static assets for production builds.
   unicore: {
     urls: [unicoreUrl],

@@ -1,24 +1,24 @@
 /**
  * Application shell: constructs the multi-pane layout and connects shared state infrastructure (store, {@link TimeScale}, rAF scheduler) to each pane.
  *
- * Layout arrangement: an application bar over a Timeline controls bar, then one workspace at a time. The Timeline workspace holds the Lanes panel, the timeline itself (hosting activity, CPU load, and DataPlot lanes), and the Events/Logs dock; the Statistics workspace fills the same area with the per-context table. A status bar reports capture, reference and lane state under both.
+ * Layout arrangement: an application bar over a Timeline controls bar, then one workspace at a time. The Timeline workspace holds the Lanes panel, the timeline itself (hosting activity, CPU load, and DataPlot lanes), and the Events/Logs dock; the Statistics workspace fills the same area with the per-context table. An OpenOCD USB/JTAG capture replaces both with the USB/JTAG workspace. A status bar reports capture, reference and lane state under both.
  *
  * The shell manages file loading: parses buffers via {@link ../core/open-files.buildLoad}, fits the TimeScale to the trace domain, and updates the store. Panes update reactively. Parse failures are reported non-fatally in the status bar.
  */
 
+import { captureFrom, toSeconds } from "./core/open-capture.js";
 import { buildLoad } from "./core/open-files.js";
 import { loadElf as decodeElf, verifyElfHash } from "../src/elf/index.js";
 import { traceElfSha256 } from "../src/trace/index.js";
 import type { ElfState } from "./core/store.js";
 import { buildDefaultLayout, reconcileAuto } from "./core/lanes/default-layout.js";
-import { LANE_LAYOUT_VERSION } from "./core/lanes/types.js";
 import { embedLayoutInHeader, extractLayoutFromHeader } from "./core/lanes/svdat-embed.js";
 import { createLaneRegistry } from "./ui/panes/lanes/registry-instance.js";
 import { downloadTrace } from "./core/save-trace.js";
 import { loadFixture } from "./core/fixtures.js";
 import { loadLayout, loadPref, savePref } from "./trace-ui-toolkit/layout-store.js";
 import { RafScheduler } from "./trace-ui-toolkit/raf-scheduler.js";
-import { initialState, Store, type DockTab } from "./core/store.js";
+import { hasDocument, initialState, noDocument, Store, type DockTab } from "./core/store.js";
 import { installTestApi } from "./core/test-api.js";
 import { initTheme, onThemeChange } from "./core/theme.js";
 import { TimeScale } from "./trace-ui-toolkit/time-scale.js";
@@ -43,6 +43,7 @@ import { createLogsPane } from "./ui/panes/logs-pane.js";
 import { createTimelinePane } from "./ui/panes/timeline-pane.js";
 import { createLaneConfigPanel } from "./ui/panes/lane-config-panel.js";
 import { createStatisticsPane } from "./ui/panes/statistics-pane.js";
+import { createTransportWorkspace } from "./ui/panes/transport/workspace.js";
 import type { PaneContext, PaneHandle, PaneIntrospection } from "./ui/panes/types.js";
 
 /** Application handle used by the entry layer to load traces and control application state. */
@@ -63,7 +64,7 @@ export interface App {
   loadElfBytes(name: string, bytes: Uint8Array, declaredSha256?: string): Promise<void>;
   /** Save the loaded trace back to `.svdat` files. No-op before any load. */
   saveTrace(): void;
-  /** Discard the loaded trace, restoring an empty workspace. */
+  /** Close the open trace or capture, restoring an empty workspace. */
   clearTrace(): void;
   /**
    * Display or update the loading overlay with a stage label. Resolves after the label paints to allow DOM updates before synchronous processing.
@@ -77,7 +78,7 @@ export interface App {
   hideLoading(): void;
   /** Open the welcome modal. */
   openWelcome(): void;
-  /** Open the welcome modal on startup when no trace is loaded, unless disabled by user preference. */
+  /** Open the welcome modal on startup when no file is open, unless disabled by user preference. */
   maybeShowWelcome(): void;
 }
 
@@ -98,6 +99,23 @@ export function mountApp(root: HTMLElement): App {
 
   const loadBuffers = (buffers: Uint8Array[], names: string[]): void => {
     try {
+      const capture = captureFrom(buffers);
+      if (capture) {
+        const domain = { start: 0, end: toSeconds(capture.durationNs) };
+        timeScale.setDomain(domain.start, domain.end);
+        timeScale.zoomToFit();
+        store.set({
+          ...noDocument(),
+          debugCapture: capture,
+          sourceNames: names,
+          domain,
+          view: { t0: timeScale.t0, t1: timeScale.t1 },
+          workspace: "transport",
+        });
+        loaded = null;
+        scheduler.requestDraw();
+        return;
+      }
       // A retained ELF carries across trace loads, but only while it belongs to the capture being opened.
       // The digest to check it against only exists once the trace is parsed, so the model is built with the
       // symbols and then built again without them in the rare case the capture disowns the file.
@@ -115,6 +133,9 @@ export function mountApp(root: HTMLElement): App {
         : buildDefaultLayout(res.model);
       store.set({
         model: res.model,
+        debugCapture: null,
+        selectedEntry: null,
+        workspace: store.get().workspace === "transport" ? "timeline" : store.get().workspace,
         sourceNames: res.sourceNames,
         domain: res.domain,
         laneLayout,
@@ -142,25 +163,15 @@ export function mountApp(root: HTMLElement): App {
     downloadTrace(buffers, loaded.names);
   };
 
-  // Discard the active trace, restoring model, layout, and view state to defaults.
+  // Close the open file, restoring model, layout, and view state to defaults.
   const clearTrace = (): void => {
-    if (store.get().model === null) return;
+    const s = store.get();
+    if (!hasDocument(s)) return;
     timeScale.setDomain(0, 1);
     timeScale.zoomToFit();
     store.set({
-      model: null,
-      elf: null,
-      sourceNames: [],
-      domain: { start: 0, end: 1 },
-      laneLayout: { version: LANE_LAYOUT_VERSION, roots: [] },
-      references: [],
-      timeResolution: 0,
-      view: { t0: timeScale.t0, t1: timeScale.t1 },
-      selectedEventIndex: null,
-      selectionAnchorIndex: null,
-      selectedContext: null,
-      cursorTime: null,
-      loadError: null,
+      ...noDocument(),
+      workspace: s.workspace === "transport" ? "timeline" : s.workspace,
     });
     loaded = null;
     scheduler.requestDraw();
@@ -211,6 +222,10 @@ export function mountApp(root: HTMLElement): App {
     bytes: Uint8Array,
     declaredSha256?: string,
   ): Promise<void> => {
+    if (store.get().debugCapture) {
+      store.set({ loadError: `${name} was not loaded, because a USB/JTAG capture does not use an ELF file.` });
+      return;
+    }
     const elf = await decodeElf(bytes);
     const sha256 = declaredSha256 ?? elf.sha256;
     const model = store.get().model;
@@ -252,7 +267,7 @@ export function mountApp(root: HTMLElement): App {
     hideLoading: () => loading.hide(),
     openWelcome: () => welcome.open(),
     maybeShowWelcome: () => {
-      if (store.get().model === null && !welcomeHiddenOnStartup()) welcome.open();
+      if (!hasDocument(store.get()) && !welcomeHiddenOnStartup()) welcome.open();
     },
   };
 
@@ -265,6 +280,7 @@ export function mountApp(root: HTMLElement): App {
   const lanesOpen = !(layout.collapsed["lanes"] ?? true);
   const lanesPanel = createLaneConfigPanel(ctx, !lanesOpen);
   const statistics = createStatisticsPane(ctx);
+  const transport = createTransportWorkspace(ctx);
 
   const setLoadError = (e: unknown): void => {
     store.set({ loadError: e instanceof Error ? e.message : String(e) });
@@ -303,7 +319,11 @@ export function mountApp(root: HTMLElement): App {
   timelineWorkspace.el.classList.add("workspace", "workspace-timeline");
   statistics.pane.el.classList.add("workspace", "workspace-statistics");
 
-  const body = el("div", { class: "workspace-body" }, [timelineWorkspace.el, statistics.pane.el]);
+  const body = el("div", { class: "workspace-body" }, [
+    timelineWorkspace.el,
+    statistics.pane.el,
+    transport.el,
+  ]);
 
   // Dock placement. Hiding the dock takes it out of the split so the timeline claims the full width.
   const applyDock = (): void => {
@@ -321,10 +341,11 @@ export function mountApp(root: HTMLElement): App {
 
   // Workspace switch. Exactly one analysis surface is in the layout at a time.
   const applyWorkspace = (): void => {
-    const timelineOn = store.get().workspace === "timeline";
-    timelineWorkspace.el.style.display = timelineOn ? "" : "none";
-    statistics.pane.el.style.display = timelineOn ? "none" : "";
-    controls.el.style.display = timelineOn ? "" : "none";
+    const { workspace } = store.get();
+    timelineWorkspace.el.style.display = workspace === "timeline" ? "" : "none";
+    controls.el.style.display = workspace === "timeline" ? "" : "none";
+    statistics.pane.el.style.display = workspace === "statistics" ? "" : "none";
+    transport.el.style.display = workspace === "transport" ? "" : "none";
     scheduler.requestDraw();
   };
 
@@ -356,13 +377,13 @@ export function mountApp(root: HTMLElement): App {
     onOpenDemo: (name) => void loadFixture(app, name),
     onOpenFromPc: () => appbar.openFilePicker(),
   });
-  // Dismiss the welcome modal when a trace model is loaded.
-  store.select(["model"], (s) => {
-    if (s.model !== null) welcome.close();
+  // Dismiss the welcome modal when a file is opened.
+  store.select(["model", "debugCapture"], (s) => {
+    if (hasDocument(s)) welcome.close();
   });
 
   const dropOverlay = el("div", { class: "drop-overlay", "data-testid": "drop-overlay" }, [
-    el("div", { class: "drop-hint", text: "Drop a .svdat trace or an .elf to open" }),
+    el("div", { class: "drop-hint", text: "Drop a .svdat trace, an .oujt capture or an .elf to open" }),
   ]);
 
   root.append(
@@ -392,7 +413,7 @@ export function mountApp(root: HTMLElement): App {
   installZoomKeys(store, timeScale);
   installFilterAccelerators(store);
 
-  exposeTestApi(app, scheduler, [events, logs, timeline, lanesPanel, statistics]);
+  exposeTestApi(app, scheduler, [events, logs, timeline, lanesPanel, statistics, ...transport.panes]);
 
   // Schedule canvas redraw on window resize.
   window.addEventListener("resize", () => scheduler.requestDraw());

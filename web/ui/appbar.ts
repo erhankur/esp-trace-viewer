@@ -1,12 +1,12 @@
 /**
  * Application bar: the top row of the shell, present in every workspace.
  *
- * Holds the product mark, the File menu (open, ELF, save, clear), the workspace switch between Timeline and Statistics, the light/dark toggle, and the help button. Its rows are named for what they do and nothing else — which file is loaded is the status bar's job, and every row opens a file dialog, so none of them carries an ellipsis to distinguish itself. Controls that only make sense for one workspace live in that workspace's own bar — see {@link ./timeline-controls}.
+ * Holds the product mark, the File menu (open, ELF, save, clear), the workspace switch, the light/dark toggle, and the help button. Its rows are named for what they do and nothing else — which file is loaded is the status bar's job, and every row opens a file dialog, so none of them carries an ellipsis to distinguish itself. Controls that only make sense for one workspace live in that workspace's own bar — see {@link ./timeline-controls}.
  *
  * Capture and ELF state are reported in the status bar rather than here.
  */
 
-import type { Store, Workspace } from "../core/store.js";
+import { hasDocument, type Store, type Workspace } from "../core/store.js";
 import { nextThemeChoice, setThemeChoice, themeChoice, type ThemeChoice } from "../core/theme.js";
 import { el } from "../trace-ui-toolkit/ui/dom.js";
 import { createDropdown, type MenuItem } from "./menu.js";
@@ -32,16 +32,17 @@ export interface AppBarHandle {
   openFilePicker(): void;
 }
 
-/** The workspaces offered by the switch, in display order. */
+/** The workspaces offered by the switch, in display order. Those that do not apply to the open file are hidden. */
 const WORKSPACES: { id: Workspace; label: string }[] = [
   { id: "timeline", label: "Timeline" },
   { id: "statistics", label: "Statistics" },
+  { id: "transport", label: "USB/JTAG" },
 ];
 
 export function createAppBar(store: Store, cb: AppBarCallbacks): AppBarHandle {
   const fileInput = el("input", {
     type: "file",
-    accept: ".svdat",
+    accept: ".svdat,.oujt",
     multiple: true,
     class: "visually-hidden",
     onchange: (e) => {
@@ -82,7 +83,7 @@ export function createAppBar(store: Store, cb: AppBarCallbacks): AppBarHandle {
         {
           label: "Clear Trace",
           testid: "menu-clear",
-          disabled: !hasModel,
+          disabled: !hasDocument(store.get()),
           onSelect: () => cb.onClearTrace(),
         },
       ];
@@ -102,15 +103,17 @@ export function createAppBar(store: Store, cb: AppBarCallbacks): AppBarHandle {
     }),
   );
   const renderTabs = (): void => {
-    const active = store.get().workspace;
+    const { workspace: active, debugCapture } = store.get();
     tabs.forEach((tab, i) => {
-      const on = WORKSPACES[i]!.id === active;
+      const { id } = WORKSPACES[i]!;
+      const on = id === active;
+      tab.hidden = (id === "transport") !== (debugCapture !== null);
       tab.classList.toggle("is-active", on);
       tab.setAttribute("aria-selected", on ? "true" : "false");
     });
   };
   renderTabs();
-  store.select(["workspace"], renderTabs);
+  store.select(["workspace", "debugCapture"], renderTabs);
 
   /** How each theme choice presents itself on the button. */
   const THEME_FACE: Readonly<Record<ThemeChoice, { glyph: string; name: string }>> = {

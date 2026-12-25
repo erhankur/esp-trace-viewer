@@ -34,7 +34,7 @@ test("a saved trace re-opens with its lane layout restored", async ({ page }) =>
   const path = await download.path();
 
   // Re-open the saved file through the .svdat file input.
-  await page.locator('input[accept=".svdat"]').setInputFiles(path);
+  await page.locator('input[accept*=".svdat"]').setInputFiles(path);
   await settle(page);
 
   const after = await getState(page);
