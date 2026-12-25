@@ -2,7 +2,9 @@
 
 Esp-trace-viewer is a browser-based viewer for embedded trace recordings. It does all processing locally in the browser window, without sending any files to external servers or installing any other software. It currently reads `.svdat` files produced by [ESP-IDF esp_sysview component](https://components.espressif.com/components/espressif/esp_sysview) and the [Zephyr tracing subsystem](https://docs.zephyrproject.org/latest/services/tracing/index.html#segger-systemview-support). It also opens USB/JTAG captures (`.oujt`) that OpenOCD records from the ESP USB JTAG adapter. Support for other trace formats will be added in the future.
 
-[Open the viewer →](https://espressif.github.io/esp-trace-viewer/)
+[Open the viewer →](https://erhankur.github.io/esp-trace-viewer/) · [Open the USB/JTAG example →](https://erhankur.github.io/esp-trace-viewer/?fixture=usb-flash-probe)
+
+This is a preview with USB/JTAG captures. The released viewer is at [espressif.github.io/esp-trace-viewer](https://espressif.github.io/esp-trace-viewer/).
 
 ![Viewer demo](assets/demo.gif)
 
