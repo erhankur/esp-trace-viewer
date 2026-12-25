@@ -73,6 +73,15 @@ test("choosing a demo loads its bundled trace and ELF and closes the modal", asy
   await expect.poll(async () => (await getState(page)).elf?.name).toBe("dualcore.elf");
 });
 
+test("the USB/JTAG demo opens its workspace", async ({ page }) => {
+  await gotoApp(page);
+  await page.getByTestId("welcome-demo").click();
+  await page.getByTestId("welcome-demo-usb-flash-probe").click();
+  await expect.poll(async () => (await getState(page)).transferCount).toBe(1197);
+  expect((await getState(page)).loadError).toBeNull();
+  await expect(page.getByTestId("transport-scroll")).toContainText("flash probe 0 begin");
+});
+
 test("a demo load shows the blocking loading overlay until it finishes", async ({ page }) => {
   await gotoApp(page);
   // Intercept the trace fetch to assert overlay visibility during download.

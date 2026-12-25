@@ -20,6 +20,8 @@ import dualcoreUrl from "../../test/fixtures/traces/dualcore.svdat?url";
 import dualcoreElfUrl from "../../test/fixtures/traces/dualcore.elf?url";
 import zephyrUrl from "../../test/fixtures/traces/zephyr.svdat?url";
 import zephyrElfUrl from "../../test/fixtures/traces/zephyr.elf?url";
+// USB/JTAG capture of OpenOCD, which has no ELF.
+import flashProbeUrl from "../../test/fixtures/traces/c5-flash-probe.oujt?url";
 
 /** Committed fixture definition specifying asset URLs and display filenames. */
 interface Fixture {
@@ -82,6 +84,7 @@ export const FIXTURES: Record<string, Fixture> = {
       sha256: "349fcf5cf938806afc7324311d78d96524e017a29f5125a1473a029f38630eea",
     },
   },
+  "usb-flash-probe": { urls: [flashProbeUrl], files: ["c5-flash-probe.oujt"] },
 };
 
 /** Valid fixture identifiers accepted by {@link loadFixture} and the `?fixture=` query parameter. */
@@ -120,6 +123,12 @@ export const DEMOS: DemoTrace[] = [
     title: "Zephyr demo",
     description:
       "Zephyr's tracing sample — threads, semaphores, a mutex, a timer and the work queue, with kernel objects named from the ELF.",
+  },
+  {
+    name: "usb-flash-probe",
+    title: "USB/JTAG flash probe demo",
+    description:
+      "OpenOCD probing the flash of an ESP32-C5 — USB transfers, the JTAG operations behind them and where the time went.",
   },
 ];
 
