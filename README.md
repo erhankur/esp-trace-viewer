@@ -6,6 +6,21 @@ Esp-trace-viewer is a browser-based viewer for embedded trace recordings. It doe
 
 ![Viewer demo](assets/demo.gif)
 
+### USB/JTAG captures
+
+See what OpenOCD does over USB, and where the time goes. This is `flash probe 0` on an ESP32-C5:
+
+![USB/JTAG capture demo](assets/usb-jtag.gif)
+
+- **Timeline**: what the time was for, the operations, the JTAG accesses and the USB calls under each other, with one color for each kind of work.
+- **Transfers**: every USB transfer with its time, size, result and the JTAG operation it belongs to.
+- **Where the time went**: time for each kind of work, and the slowest operations.
+- **Inspector**: the whole operation, the decoded debug module registers and the bytes of the selected transfer.
+
+The same capture is in the viewer under **Open a demo trace** → **USB/JTAG flash probe demo**. To record your own, see [Recording USB/JTAG captures](#recording-usbjtag-captures).
+
+### Trace files
+
 The viewer reads `.svdat` trace files produced by the ESP-IDF application-trace backend (captured with OpenOCD or `idf.py`) and by the Zephyr tracing subsystem. Supported inputs include single-core files, per-core file pairs, and combined multi-core files, which the parser splits automatically. Loading an application `.elf` file alongside a trace resolves heap-allocation call stacks and function traces to symbol names, and names of the kernel objects (threads, semaphores, mutexes, timers) events refer to. The viewer verifies the ELF file against the SHA-256 hash embedded in the capture and warns on any mismatch.
 
 ## Usage
@@ -23,14 +38,14 @@ A USB/JTAG capture holds every USB transfer between OpenOCD and the built-in USB
 openocd -f board/esp32c5-builtin.cfg -c "espusbjtag capture start session.oujt"
 ```
 
-The viewer decodes the JTAG commands in the transfers and names the operations they form, such as `write memory 0x40800000, 1 KB`. The timeline shows what the time was for, the operations, the JTAG accesses and the USB calls under each other, with one color for each kind of work. The transfer list names the operation of each transfer, a table shows where the host time went, and the inspector shows each debug module register that was read or written. Decoding needs no other file. It covers RISC-V chips, and shows only scans for others.
+The viewer decodes the JTAG commands in the transfers and names the operations they form, such as `write memory 0x40800000, 1 KB`. Decoding needs no other file. It covers RISC-V chips, and shows only scans for others.
 
 Use `espusbjtag capture mark <text>` to name a point of the session. OpenOCD writes the file on `espusbjtag capture stop` or when it exits. A capture can contain firmware and memory contents, so check it before sharing it. The format is described in [src/debug-transport/FORMAT.md](src/debug-transport/FORMAT.md).
 
 ### Opening and saving files
 
 - Use the **File** menu (**Open Trace**, **Load ELF**, **Save Trace**, **Clear Trace**) or drag and drop `.svdat`, `.oujt` and `.elf` files directly onto the browser window.
-- Three built-in demo captures are available from the welcome screen (click **?** in the top bar or open it from the **File** menu).
+- Four built-in demo captures are available from the welcome screen (click **?** in the top bar or open it from the **File** menu).
 - Loading an application `.elf` file alongside a trace resolves symbols and kernel object names.
 - **Save Trace** embeds the current lane layout into the `.svdat` header and downloads the file, preserving your customized layout when reopened.
 
@@ -40,9 +55,9 @@ Switch between analysis workspaces using the tabs in the top bar:
 
 - Timeline: The primary trace visualization workspace featuring activity, CPU load, function trace and data plot lanes, the lane configuration panel, and the Events/Logs dock.
 - Statistics: Tabular breakdown of runtime statistics aggregated per context (tasks, interrupts, scheduler, and idle). Displays run counts, frequencies, min/max/average/total run times, and CPU core utilization with visual percentage bars.
-- USB/JTAG: Shown instead of the others while a USB/JTAG capture is open. It has a host timeline, the list of transfers, and an inspector with every field and byte of the selected transfer.
   - Choose a calculation scope (**Visible window**, **Selection**, or **Full range**) and filter by context type.
   - Click any duration in the **Max run** column to switch to the Timeline and zoom directly into that execution run.
+- USB/JTAG: Shown instead of the others while a USB/JTAG capture is open. Click a bar, a transfer or one of the slowest operations to select it everywhere.
 
 ### Navigation and zooming
 
