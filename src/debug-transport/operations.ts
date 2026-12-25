@@ -276,7 +276,7 @@ class Namer {
     if (isFence(program)) {
       // OpenOCD ends each write to memory with a fence. The accesses before this one loaded its program.
       if (last?.category === "memory-write" || last?.category === "fence") this.extend(last);
-      else this.begin("fence", () => "wait for all memory accesses of the hart (fence)");
+      else this.begin("fence", () => "fence, finish memory accesses");
       return;
     }
     if (!transfer) {

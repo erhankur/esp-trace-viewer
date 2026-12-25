@@ -79,6 +79,17 @@ test("a transfer picked on the timeline shows its bytes", async ({ page }) => {
   await expect(page.locator(`[data-row="${index}"]`)).toHaveAttribute("aria-selected", "true");
 });
 
+test("an operation picked on the timeline selects its transfers", async ({ page }) => {
+  await openFixture(page, "usb-halt");
+  const position = await page.evaluate(() => {
+    const pane = window.__traceViewer!.panes["transport-timeline"]!() as TransportTimelineIntrospection;
+    return pane.operationAt(1);
+  });
+  await page.locator('[data-pane="transport-timeline"] canvas').click({ position });
+  expect((await state(page)).selectedEntry).toBe(5);
+  await expect(page.locator(".is-operation")).toHaveCount(8);
+});
+
 test("zoom keys act on the capture and the selection stays in view", async ({ page }) => {
   await openFixture(page, "usb-halt");
   await page.getByTestId("transport-scroll").focus();

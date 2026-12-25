@@ -48,6 +48,7 @@
   --tr-in: #3fae6b;
   --tr-control: #b07ad0;
   --tr-mark: #e0922f;
+  --tr-other: #8a94a0;
   --ok: #26816b;
   --warn: #b8740f;
   --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -933,9 +934,9 @@ body.resizing-row * {
   min-height: 0;
 }
 
-/* Four fixed rows, the ruler and the pane header. */
+/* Five fixed rows, the ruler and the pane header. */
 .workspace-transport > [data-pane="transport-timeline"] {
-  flex: 0 0 170px;
+  flex: 0 0 200px;
 }
 
 .workspace-transport canvas {

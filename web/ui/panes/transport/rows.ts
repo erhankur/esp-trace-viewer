@@ -2,12 +2,15 @@
 
 import {
   discontinuityName,
+  operationNs,
   kindName,
   purposeName,
   resultName,
   KIND,
   type Entry,
   type JtagTrace,
+  type Operation,
+  type Spending,
   type Transfer,
 } from "../../../../src/debug-transport/index.js";
 import { formatNs } from "../../../core/open-capture.js";
@@ -44,6 +47,19 @@ export const isFailed = (t: Transfer): boolean => t.result !== 0 || (isOut(t) &&
 export function entryClass(e: Entry): EntryRow["cls"] {
   if (e.type !== "transfer") return e.type;
   return e.kind === KIND.BULK_OUT ? "out" : e.kind === KIND.BULK_IN ? "in" : "control";
+}
+
+/** Color of an operation or of another part of the time. Writes and reads have the colors of OUT and IN. */
+export function spendingColor(spent: Spending): string {
+  if (spent === "memory-write" || spent === "register-write") return "--tr-out";
+  if (spent === "memory-read" || spent === "register-read") return "--tr-in";
+  return "--tr-other";
+}
+
+/** Name and time of an operation, with its problem if it had one. */
+export function operationTooltip(o: Operation): string {
+  const line = `${o.title}\n${formatNs(operationNs(o))} in ${o.transfers} transfers`;
+  return o.problem ? `${line}\n${o.problem}` : line;
 }
 
 const hexByte = (b: number): string => b.toString(16).padStart(2, "0");
