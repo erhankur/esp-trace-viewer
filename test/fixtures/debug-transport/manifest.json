@@ -1,0 +1,151 @@
+{
+  "format": "0.1",
+  "license": "MIT OR Apache-2.0",
+  "synthetic": true,
+  "files": [
+    {
+      "name": "status-read.oujt",
+      "size": 616,
+      "sha256": "fadf2b85264c790f9fa850da086c89f8fce273b21916593ad3b52d94ed8f7ef0",
+      "outcome": "complete",
+      "records": 6,
+      "description": "One DMSTATUS read. Two DMI scans in one OUT, answered by one IN. The hart is halted."
+    },
+    {
+      "name": "split-repeat.oujt",
+      "size": 2352,
+      "sha256": "b6fe84501ca7710635595a622f42be8a39100f3d725ebf1c1e3bc7173148e8f6",
+      "outcome": "complete",
+      "records": 16,
+      "description": "64 DATA0 reads in one queue. Scans cross transfers, and an OUT begins with a repeat nibble."
+    },
+    {
+      "name": "halt.oujt",
+      "size": 1672,
+      "sha256": "bfb623a1050805014ae0fa4b82554aa3609f1aee43bc98790c2b08bdfc93235e",
+      "outcome": "complete",
+      "records": 18,
+      "description": "Halt request between two marks, from a running DMSTATUS to a halted one, with a 10 ms host gap."
+    },
+    {
+      "name": "failed-in.oujt",
+      "size": 1344,
+      "sha256": "4d6161f1cbdc47464849b095a867a743a91fe16d472a581ee7754f52f08bdac1",
+      "outcome": "complete",
+      "records": 14,
+      "description": "An IN times out without data. Recovery reopens the adapter and a TAP reset restores sync."
+    },
+    {
+      "name": "partial-transfers.oujt",
+      "size": 864,
+      "sha256": "fcce63c3d39058428ad1eacfe4f26ca4f7c064cc72c8a4deff3af86d92dd78c3",
+      "outcome": "complete",
+      "records": 9,
+      "description": "The status read with a partial OUT, an empty IN packet and a short IN."
+    },
+    {
+      "name": "early-start.oujt",
+      "size": 1328,
+      "sha256": "fa8a3538dd5c9cdd2f9f7907bb036309c598a96de52eee88663e20a5767b7db7",
+      "outcome": "complete",
+      "records": 13,
+      "description": "Capture started before the adapter was open. SESSION repeats and the state comes from a TAP reset."
+    },
+    {
+      "name": "control-reset.oujt",
+      "size": 928,
+      "sha256": "56d11c80309b9cadb224593cecbbcd2bd3452e1cd7926f3ce73d8993b10c48bb",
+      "outcome": "complete",
+      "records": 10,
+      "description": "SRST on and off, SETIO, GETTDO, SETDIV and the reserved nibble."
+    },
+    {
+      "name": "write-only-drain.oujt",
+      "size": 928,
+      "sha256": "9ff656330fb7fed6b3cef126908dcacd9f5861113ce4d6700a0b2bb0d08b4672",
+      "outcome": "complete",
+      "records": 10,
+      "description": "Drains after write-only flushes. One times out, one is empty and one returns an unexpected byte."
+    },
+    {
+      "name": "unsynchronized-start.oujt",
+      "size": 648,
+      "sha256": "a675841a0353f97f1c1abefd7c2df76c67d9975655026e3adbbda42690f4db26",
+      "outcome": "complete",
+      "records": 7,
+      "description": "Capture started mid-stream. The first nibbles repeat a command that is not in the file."
+    },
+    {
+      "name": "metadata-only.oujt",
+      "size": 576,
+      "sha256": "0881aee555d2c24277db1960a9af1fca164035e045a033eeddcf730ab36f7ca4",
+      "outcome": "complete",
+      "records": 6,
+      "description": "The status read without payloads."
+    },
+    {
+      "name": "overflow.oujt",
+      "size": 520,
+      "sha256": "232253cafd7d0d81fa66913dd8036881e20e96780b9a8f596fce9a2073c91e47",
+      "outcome": "complete",
+      "records": 5,
+      "description": "The buffer filled after one OUT. END reports an IN, a DISCONTINUITY and a MARK as lost."
+    },
+    {
+      "name": "truncated.oujt",
+      "size": 512,
+      "sha256": "6df37d78621e7651878f9ab125111b7ce8e96259a511c3668749e6ac5deb60c2",
+      "outcome": "incomplete",
+      "records": 4,
+      "description": "The status read, cut inside the IN record."
+    },
+    {
+      "name": "header-only.oujt",
+      "size": 16,
+      "sha256": "6c5ee136a228fc8c201cb8d6844b35b204587b92894a36403bf8c44d27983030",
+      "outcome": "incomplete",
+      "records": 0,
+      "description": "The writer stopped before it saved any record."
+    },
+    {
+      "name": "short-body.oujt",
+      "size": 672,
+      "sha256": "2a73e913e5d1504e741f81cddaf643ab495956e18846d54f3098c5e0e13b4573",
+      "outcome": "malformed",
+      "records": 3,
+      "description": "The fourth record is a TRANSFER shorter than its fixed part."
+    },
+    {
+      "name": "trailing-data.oujt",
+      "size": 624,
+      "sha256": "122e65759b29cb83e700b9323a250a9b23afe93f620ce96b44b858862368b7b1",
+      "outcome": "malformed",
+      "records": 6,
+      "description": "The status read with bytes after END."
+    },
+    {
+      "name": "newer-minor.oujt",
+      "size": 688,
+      "sha256": "c64bb32ba788d609a7d15a68595f7a06b17624b8bd2365cf2c9f4c17e0a4a28c",
+      "outcome": "complete",
+      "records": 8,
+      "description": "Version 0.2 with an unknown record type and a longer DISCONTINUITY."
+    },
+    {
+      "name": "newer-major.oujt",
+      "size": 616,
+      "sha256": "cbabcd65bf59db7595784b04001f10c9305ef26db3f4837d9901c4dcaa6d9e51",
+      "outcome": "unsupported",
+      "records": 0,
+      "description": "Version 1.0."
+    },
+    {
+      "name": "ring.oujt",
+      "size": 616,
+      "sha256": "38634ec9ce56ceba886f6bc5da0e094c382b310882d62c0e8c11238c3a304e7f",
+      "outcome": "unsupported",
+      "records": 0,
+      "description": "Version 0.1 with the reserved RING flag."
+    }
+  ]
+}

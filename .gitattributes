@@ -6,3 +6,4 @@ test/e2e/__screenshots__/** binary
 *.svdat binary
 *.elf binary
 *.gif binary
+*.oujt binary

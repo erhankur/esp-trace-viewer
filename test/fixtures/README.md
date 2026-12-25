@@ -1,6 +1,6 @@
 # Test fixtures
 
-This directory contains `.svdat` trace captures recorded from Espressif demo applications under the Apache-2.0 license. Each trace header contains the metadata entry `Author Espressif Inc`. The repository includes no third-party recordings.
+Except for `debug-transport/`, this directory contains `.svdat` trace captures recorded from Espressif demo applications under the Apache-2.0 license. Each trace header contains the metadata entry `Author Espressif Inc`. The repository includes no third-party recordings.
 
 ## Traces (`traces/`)
 
@@ -41,6 +41,12 @@ Add a `Kconfig` next to the sample with a default-on symbol that does `select HA
 ### Regenerating `overflow.svdat`
 
 Run `npx tsx scripts/gen-overflow-fixture.ts`. The script hand-encodes the packets with fixed timestamps, so the output is byte-for-byte reproducible; it parses the result and checks the core count, event count, overflow count and task table before writing. Edit the event lists in the script to change the trace, and update the table above.
+
+## Debug transport (`debug-transport/`)
+
+Synthetic captures of OpenOCD's USB/JTAG transfers, in the format that `src/debug-transport/FORMAT.md` specifies. None is a recording, and every time and register value is invented. `manifest.json` lists each file with its SHA-256 digest, expected outcome, record count and purpose. These files are licensed under MIT OR Apache-2.0, so that OpenOCD can keep a copy.
+
+Run `npx tsx scripts/gen-debug-transport-fixtures.ts` to regenerate the captures and the manifest. The output is byte-for-byte reproducible, and `test/unit/debug-transport-fixtures.test.ts` fails if the committed files differ from it.
 
 ## ELF (`elf/`)
 
