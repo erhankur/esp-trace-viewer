@@ -7,6 +7,7 @@ import {
   resultName,
   KIND,
   type Entry,
+  type JtagTrace,
   type Transfer,
 } from "../../../../src/debug-transport/index.js";
 import { formatNs } from "../../../core/open-capture.js";
@@ -20,15 +21,19 @@ export interface EntryRow {
   /** Host time since the previous transfer returned. */
   gap: string;
   kind: string;
-  /** Why the transfer was made, or the name of a mark or break. */
-  purpose: string;
+  /** JTAG operation that the transfer belongs to, or the name of a mark or break. */
+  jtag: string;
   bytes: string;
   duration: string;
   result: string;
+  /** Why the driver made the transfer. */
+  purpose: string;
   data: string;
   cls: "out" | "in" | "control" | "mark" | "discontinuity";
   /** Whether the call failed or moved fewer bytes than requested by an OUT. */
   failed: boolean;
+  /** Whether the operation began in an earlier transfer. */
+  continued: boolean;
 }
 
 export const isOut = (t: Transfer): boolean => t.kind === KIND.BULK_OUT || t.kind === KIND.CONTROL_OUT;
@@ -58,7 +63,17 @@ export function gapNs(entries: readonly Entry[], index: number, step: -1 | 1): n
   return step < 0 ? self.start - other.end : other.start - self.end;
 }
 
-export function entryToRow(entries: readonly Entry[], index: number): EntryRow {
+/** Name of the JTAG operation in a transfer. More operations can begin in the same one. */
+function operationText(trace: JtagTrace, index: number): string {
+  const at = trace.operationOf[index]!;
+  if (at < 0) return trace.undecoded.has(index) ? "not decoded" : "";
+  let more = 0;
+  while (trace.operations[at + more + 1]?.firstEntry === index) more++;
+  const { title } = trace.operations[at]!;
+  return more > 0 ? `${title}, and ${more} more` : title;
+}
+
+export function entryToRow(entries: readonly Entry[], trace: JtagTrace, index: number): EntryRow {
   const e = entries[index]!;
   const cls = entryClass(e);
   if (e.type !== "transfer") {
@@ -67,13 +82,15 @@ export function entryToRow(entries: readonly Entry[], index: number): EntryRow {
       time: formatNs(e.start),
       gap: "",
       kind: e.type === "mark" ? "Mark" : "Break",
-      purpose: e.type === "mark" ? e.text : discontinuityName(e.reason),
+      jtag: e.type === "mark" ? e.text : discontinuityName(e.reason),
       bytes: "",
       duration: "",
       result: "",
+      purpose: "",
       data: "",
       cls,
       failed: false,
+      continued: false,
     };
   }
   const gap = gapNs(entries, index, -1);
@@ -83,12 +100,14 @@ export function entryToRow(entries: readonly Entry[], index: number): EntryRow {
     time: formatNs(e.start),
     gap: gap === null ? "" : formatNs(gap),
     kind: kindName(e.kind),
-    purpose: purposeName(e),
+    jtag: operationText(trace, index),
     bytes: `${e.actual} / ${e.requested}`,
     duration: formatNs(e.end - e.start),
     result: resultName(e.result),
+    purpose: purposeName(e),
     data: e.payload.length > PREVIEW_BYTES ? `${preview} …` : preview,
     cls,
     failed: isFailed(e),
+    continued: (trace.operations[trace.operationOf[index]!]?.firstEntry ?? index) !== index,
   };
 }

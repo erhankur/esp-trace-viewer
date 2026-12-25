@@ -7,7 +7,7 @@
  */
 
 import type { ElfSymbols } from "../../src/elf/index.js";
-import type { DebugCapture } from "../../src/debug-transport/index.js";
+import type { DebugCapture, JtagTrace } from "../../src/debug-transport/index.js";
 import type { TraceModel } from "../../src/trace/index.js";
 import type { ContextType } from "./context-type.js";
 import type { ContextRole } from "./lanes/context-role.js";
@@ -106,6 +106,8 @@ export interface AppState {
   model: TraceModel | null;
   /** Open USB/JTAG transport capture, or `null`. A trace and a capture are never open together. */
   debugCapture: DebugCapture | null;
+  /** Decoded JTAG operations of {@link debugCapture}, or `null` while none is open. */
+  jtag: JtagTrace | null;
   /** Index of the selected entry of {@link debugCapture}, or `null`. */
   selectedEntry: number | null;
   /**
@@ -170,6 +172,7 @@ export function noDocument() {
   return {
     model: null,
     debugCapture: null,
+    jtag: null,
     selectedEntry: null,
     elf: null,
     sourceNames: [],

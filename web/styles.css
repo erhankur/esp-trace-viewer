@@ -1007,8 +1007,9 @@ body.resizing-row * {
 .tr-time { width: 104px; text-align: right; }
 .tr-gap { width: 104px; text-align: right; color: var(--text-dim); }
 .tr-kind { width: 88px; }
+.tr-jtag { width: 316px; }
 .tr-purpose { width: 156px; }
-.tr-bytes { width: 72px; text-align: right; }
+.tr-bytes { width: 96px; text-align: right; }
 .tr-duration { width: 104px; text-align: right; }
 .tr-result { width: 72px; }
 .tr-data { flex: 1 1 220px; min-width: 220px; color: var(--text-dim); }
@@ -1020,18 +1021,25 @@ body.resizing-row * {
 .tr-cls-discontinuity { --ev-accent: var(--error); }
 
 /* The cells after the name of a mark or break are empty, so the name may run over them. */
-.tr-cls-mark .tr-purpose,
-.tr-cls-discontinuity .tr-purpose { overflow: visible; }
+.tr-cls-mark .tr-jtag,
+.tr-cls-discontinuity .tr-jtag { overflow: visible; }
+
+.is-continued .tr-jtag { color: var(--text-dim); }
+
+/* The other transfers of the selected operation. */
+.workspace-transport .ev-body .ev-row.is-operation:not(.is-selected) {
+  background: color-mix(in srgb, var(--selected) 45%, transparent);
+}
 
 .tr-cls-discontinuity .tr-kind,
-.tr-cls-discontinuity .tr-purpose,
+.tr-cls-discontinuity .tr-jtag,
 .is-failed .tr-bytes,
 .is-failed .tr-result { color: var(--error); }
 
 .workspace-transport .ev-sizer,
 .workspace-transport .ev-body,
 .workspace-transport .ev-row {
-  min-width: 1060px;
+  min-width: 1400px;
 }
 
 /* ---- logs pane ---------------------------------------------------------- */

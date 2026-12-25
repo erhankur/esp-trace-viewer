@@ -20,10 +20,11 @@ const COLUMNS: readonly { key: keyof EntryRow & string; label: string; title?: s
   { key: "time", label: "Host time", title: "When OpenOCD called libusb, since the first record" },
   { key: "gap", label: "Gap", title: "Host time since the previous transfer returned" },
   { key: "kind", label: "Transfer" },
-  { key: "purpose", label: "Purpose" },
+  { key: "jtag", label: "JTAG operation", title: "What the transfer was for, decoded from its bytes" },
   { key: "bytes", label: "Bytes", title: "Actual / requested" },
   { key: "duration", label: "Call time", title: "How long the libusb call took on the host" },
   { key: "result", label: "Result" },
+  { key: "purpose", label: "Purpose", title: "Why the driver made the transfer" },
   { key: "data", label: "Data" },
 ];
 
@@ -60,16 +61,24 @@ export function createTransportListPane(ctx: PaneContext): PaneHandle {
   pane.body.append(list.el);
 
   function renderWindow(first: number, last: number): void {
-    const { debugCapture, selectedEntry } = store.get();
-    if (!debugCapture) return;
+    const { debugCapture, jtag, selectedEntry } = store.get();
+    if (!debugCapture || !jtag) return;
+    const operation = selectedEntry === null ? -1 : jtag.operationOf[selectedEntry]!;
     for (let i = first; i < last; i++) {
-      const r = entryToRow(debugCapture.entries, i);
+      const r = entryToRow(debugCapture.entries, jtag, i);
       const selected = i === selectedEntry;
+      const classes = [
+        `ev-row tr-cls-${r.cls}`,
+        r.failed && "is-failed",
+        r.continued && "is-continued",
+        operation >= 0 && jtag.operationOf[i] === operation && "is-operation",
+        selected && "is-selected",
+      ];
       list.body.append(
         el(
           "div",
           {
-            class: `ev-row tr-cls-${r.cls}${r.failed ? " is-failed" : ""}${selected ? " is-selected" : ""}`,
+            class: classes.filter(Boolean).join(" "),
             role: "row",
             "data-row": i,
             "aria-selected": selected ? "true" : "false",

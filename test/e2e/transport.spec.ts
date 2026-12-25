@@ -53,6 +53,14 @@ test("the list is operated with the keyboard", async ({ page }) => {
   expect((await state(page)).selectedEntry).toBeNull();
 });
 
+test("the list names JTAG operations and marks all transfers of the selected one", async ({ page }) => {
+  await openFixture(page, "usb-halt");
+  await expect(page.locator('[data-row="1"] .tr-jtag')).toHaveText("read the hart status → running");
+  await page.locator('[data-row="6"]').click();
+  await expect(page.locator('[data-row="6"] .tr-jtag')).toHaveText("halt the hart → halted");
+  await expect(page.locator(".is-operation")).toHaveCount(8);
+});
+
 test("a transfer picked on the timeline shows its bytes", async ({ page }) => {
   await openFixture(page, "usb-failed-in");
   const inspector = page.locator('[data-pane="transport-inspector"]');

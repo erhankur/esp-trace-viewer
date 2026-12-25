@@ -6,6 +6,7 @@
  * The shell manages file loading: parses buffers via {@link ../core/open-files.buildLoad}, fits the TimeScale to the trace domain, and updates the store. Panes update reactively. Parse failures are reported non-fatally in the status bar.
  */
 
+import { analyzeJtag } from "../src/debug-transport/index.js";
 import { captureFrom, toSeconds } from "./core/open-capture.js";
 import { buildLoad } from "./core/open-files.js";
 import { loadElf as decodeElf, verifyElfHash } from "../src/elf/index.js";
@@ -101,12 +102,14 @@ export function mountApp(root: HTMLElement): App {
     try {
       const capture = captureFrom(buffers);
       if (capture) {
+        const jtag = analyzeJtag(capture);
         const domain = { start: 0, end: toSeconds(capture.durationNs) };
         timeScale.setDomain(domain.start, domain.end);
         timeScale.zoomToFit();
         store.set({
           ...noDocument(),
           debugCapture: capture,
+          jtag,
           sourceNames: names,
           domain,
           view: { t0: timeScale.t0, t1: timeScale.t1 },
@@ -134,6 +137,7 @@ export function mountApp(root: HTMLElement): App {
       store.set({
         model: res.model,
         debugCapture: null,
+        jtag: null,
         selectedEntry: null,
         workspace: store.get().workspace === "transport" ? "timeline" : store.get().workspace,
         sourceNames: res.sourceNames,
