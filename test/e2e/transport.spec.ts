@@ -90,6 +90,31 @@ test("an operation picked on the timeline selects its transfers", async ({ page 
   await expect(page.locator(".is-operation")).toHaveCount(8);
 });
 
+test("the cost table divides the time and leads to the slowest operation", async ({ page }) => {
+  await openFixture(page, "usb-halt");
+  const parts = page.getByRole("table", { name: "Host time by kind of operation" }).locator("tbody tr");
+  await expect(parts).toHaveCount(4);
+  await expect(parts.first()).toContainText("Halt, resume and reset");
+
+  const operations = page.getByRole("table", { name: "Slowest operations" }).locator("tbody tr");
+  await expect(operations).toHaveCount(2);
+  await parts.getByRole("button", { name: "Hart status" }).click();
+  await expect(operations).toHaveCount(1);
+  await expect(parts.getByRole("button", { name: "Hart status" })).toBeFocused();
+  await operations.getByRole("button").click();
+  expect((await state(page)).selectedEntry).toBe(1);
+
+  await page.getByTestId("transport-scope").selectOption("halt begin → halt end");
+  await expect(parts.first()).toContainText("Halt, resume and reset");
+  // The visible window starts out as the whole capture, and follows the zoom.
+  await page.getByTestId("transport-scope").selectOption("Visible time");
+  const total = parts.last();
+  const before = await total.textContent();
+  await page.getByTestId("transport-scroll").focus();
+  await page.keyboard.press("+");
+  await expect(total).not.toHaveText(before!);
+});
+
 test("zoom keys act on the capture and the selection stays in view", async ({ page }) => {
   await openFixture(page, "usb-halt");
   await page.getByTestId("transport-scroll").focus();

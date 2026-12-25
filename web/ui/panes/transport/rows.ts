@@ -1,6 +1,7 @@
 /** Text of the transfer list for a USB/JTAG transport capture. */
 
 import {
+  CATEGORIES,
   discontinuityName,
   operationNs,
   kindName,
@@ -47,6 +48,15 @@ export const isFailed = (t: Transfer): boolean => t.result !== 0 || (isOut(t) &&
 export function entryClass(e: Entry): EntryRow["cls"] {
   if (e.type !== "transfer") return e.type;
   return e.kind === KIND.BULK_OUT ? "out" : e.kind === KIND.BULK_IN ? "in" : "control";
+}
+
+export function spendingName(spent: Spending): string {
+  switch (spent) {
+    case "undecoded": return "Not decoded";
+    case "usb-control": return "USB control transfers";
+    case "idle": return "Between operations";
+    default: return CATEGORIES[spent];
+  }
 }
 
 /** Color of an operation or of another part of the time. Writes and reads have the colors of OUT and IN. */
