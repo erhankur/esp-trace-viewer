@@ -78,7 +78,8 @@ export function createTransportCostsPane(ctx: PaneContext): PaneHandle {
 
   function render(): void {
     const { debugCapture: c, jtag, selectedEntry } = store.get();
-    // A press moves the focus into the table, and drawing it again must not lose it.
+    // A press moves the focus into the table, and drawing it again must lose neither that nor the scroll position.
+    const { scrollTop } = pane.body;
     const focused = content.contains(document.activeElement) ? document.activeElement!.getAttribute("data-key") : null;
     clear(content);
     if (!c || !jtag) return;
@@ -130,6 +131,7 @@ export function createTransportCostsPane(ctx: PaneContext): PaneHandle {
       if (operations.length > SLOWEST) content.append(el("p", { text: `${operations.length - SLOWEST} faster ones are not listed.` }));
     }
     if (focused !== null) content.querySelector<HTMLElement>(`[data-key="${focused}"]`)?.focus({ preventScroll: true });
+    pane.body.scrollTop = scrollTop;
   }
 
   store.select(["debugCapture"], ({ debugCapture }) => {
@@ -138,8 +140,8 @@ export function createTransportCostsPane(ctx: PaneContext): PaneHandle {
     kind = null;
     clear(picker);
     picker.append(...options.map((o) => el("option", { text: o.label })));
-    pane.body.scrollTop = 0;
     render();
+    pane.body.scrollTop = 0;
   });
   store.select(["selectedEntry"], render);
   store.select(["view"], () => {

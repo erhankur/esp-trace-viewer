@@ -94,6 +94,19 @@ test("an operation picked on the timeline selects its transfers", async ({ page 
   await expect(page.locator(".is-operation")).toHaveCount(8);
 });
 
+test("picking an operation keeps the scroll position of the cost table", async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 750 });
+  await openFixture(page, "usb-flash-probe");
+  const operation = page.getByRole("table", { name: "Slowest operations" }).getByRole("button").first();
+  const top = (): Promise<number> => page.locator('[data-pane="transport-costs"] .tr-costs').evaluate((body) => body.scrollTop);
+  await operation.scrollIntoViewIfNeeded();
+  const before = await top();
+  expect(before).toBeGreaterThan(0);
+  await operation.click();
+  expect((await state(page)).selectedEntry).not.toBeNull();
+  expect(await top()).toBe(before);
+});
+
 test("the cost table divides the time and leads to the slowest operation", async ({ page }) => {
   await openFixture(page, "usb-halt");
   const parts = page.getByRole("table", { name: "Host time by kind of operation" }).locator("tbody tr");

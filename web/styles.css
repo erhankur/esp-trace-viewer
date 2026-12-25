@@ -1085,8 +1085,13 @@ body.resizing-row * {
   border-top: 1px solid var(--border);
 }
 
+/* A long name is cut inside of its button, since the cell could only drop the whole button. */
 .tr-costs button {
+  max-width: calc(100% - 14px);
   padding: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
   border: 0;
   background: none;
   color: inherit;
