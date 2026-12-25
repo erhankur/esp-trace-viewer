@@ -974,6 +974,34 @@ body.resizing-row * {
   font-variant-numeric: tabular-nums;
 }
 
+.tr-inspector table {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.tr-inspector :is(th, td) {
+  padding: 1px 14px 1px 0;
+  text-align: left;
+  vertical-align: top;
+}
+
+.tr-inspector th {
+  color: var(--text-dim);
+  font-weight: normal;
+}
+
+.tr-inspector td:not(:last-child) {
+  white-space: nowrap;
+}
+
+.tr-inspector td:last-child {
+  color: var(--text-dim);
+}
+
+.tr-inspector .is-failed td {
+  color: var(--error);
+}
+
 .tr-costs {
   padding: 6px 12px 12px;
   overflow: auto;

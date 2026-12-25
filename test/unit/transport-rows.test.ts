@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 
 import { analyzeJtag } from "../../src/debug-transport/index.js";
 import { captureFrom, captureNotices } from "../../web/core/open-capture.js";
+import { accessesOf, accessToRow, operationFields } from "../../web/ui/panes/transport/accesses.js";
 import { entryFields, hexLines, hiddenBytes, payloadNote, sessionFields } from "../../web/ui/panes/transport/details.js";
 import { entryToRow, gapNs, neighbour } from "../../web/ui/panes/transport/rows.js";
 
@@ -103,6 +104,37 @@ describe("entryToRow", () => {
     assert.ok(before >= 0 && after > brk);
     assert.equal(gapNs(entries, after, -1), gapNs(entries, before, 1));
     assert.equal(neighbour(entries, entries.length, 1), -1);
+  });
+});
+
+describe("inspector JTAG content", () => {
+  it("shows an access with the OUT that sent it and the IN that answered it", () => {
+    const c = load("status-read");
+    const trace = analyzeJtag(c);
+    const row = {
+      name: "read dmstatus",
+      value: "0x004003a2",
+      answer: "OK",
+      fields: "impebreak, allhalted, anyhalted, authenticated, hasresethaltreq, version 2",
+      failed: false,
+    };
+    assert.deepEqual(accessesOf(c, trace, 0).map(accessToRow), [row]);
+    assert.deepEqual(accessesOf(c, trace, 1).map(accessToRow), [row]);
+  });
+
+  it("does not make up a value for a lost answer", () => {
+    const c = load("failed-in");
+    const [a] = accessesOf(c, analyzeJtag(c), 0);
+    assert.deepEqual(accessToRow(a!), { name: "read dmstatus", value: "", answer: "not read", fields: "", failed: false });
+  });
+
+  it("divides the time of the operation", () => {
+    const c = load("halt");
+    const fields = new Map(operationFields(analyzeJtag(c), 6));
+    assert.equal(fields.get("Operation"), "halt the hart → halted");
+    assert.equal(fields.get("Transfers"), "8");
+    assert.match(fields.get("Between calls")!, /^10\.\d+ ms$/);
+    assert.deepEqual(operationFields(analyzeJtag(c), 0), []);
   });
 });
 

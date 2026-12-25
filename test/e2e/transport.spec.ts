@@ -75,8 +75,12 @@ test("a transfer picked on the timeline shows its bytes", async ({ page }) => {
   expect((await state(page)).selectedEntry).toBe(index);
   await expect(inspector).toContainText("Transfer 1");
   await expect(inspector).toContainText("Gap after");
+  await expect(inspector.getByRole("table", { name: "JTAG accesses" })).toContainText("read dmstatus");
   await expect(page.getByTestId("transport-hex")).toContainText("0000  ");
   await expect(page.locator(`[data-row="${index}"]`)).toHaveAttribute("aria-selected", "true");
+
+  await page.locator('[data-row="1"]').click();
+  await expect(inspector).toContainText("Not decoded, because an IN failed.");
 });
 
 test("an operation picked on the timeline selects its transfers", async ({ page }) => {
