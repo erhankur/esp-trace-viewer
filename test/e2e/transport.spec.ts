@@ -2,7 +2,8 @@
 
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { gotoEmptyApp, openFixture } from "./helpers.js";
+import type { TransportTimelineIntrospection } from "../../web/ui/panes/transport/timeline-pane.js";
+import { gotoEmptyApp, openFixture, settle } from "./helpers.js";
 
 const CAPTURES = "test/fixtures/debug-transport";
 const TRACES = "test/fixtures/traces";
@@ -50,6 +51,39 @@ test("the list is operated with the keyboard", async ({ page }) => {
   await expect(page.locator(`[data-row="${last}"]`)).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Escape");
   expect((await state(page)).selectedEntry).toBeNull();
+});
+
+test("a transfer picked on the timeline shows its bytes", async ({ page }) => {
+  await openFixture(page, "usb-failed-in");
+  const inspector = page.locator('[data-pane="transport-inspector"]');
+  await expect(inspector).toContainText("base_speed_khz");
+
+  const { index, x, y } = await page.evaluate(() => {
+    const index = 0;
+    const pane = window.__traceViewer!.panes["transport-timeline"]!() as TransportTimelineIntrospection;
+    return { index, ...pane.entryAt(index) };
+  });
+  await page.locator('[data-pane="transport-timeline"] canvas').click({ position: { x, y } });
+  expect((await state(page)).selectedEntry).toBe(index);
+  await expect(inspector).toContainText("Transfer 1");
+  await expect(inspector).toContainText("Gap after");
+  await expect(page.getByTestId("transport-hex")).toContainText("0000  ");
+  await expect(page.locator(`[data-row="${index}"]`)).toHaveAttribute("aria-selected", "true");
+});
+
+test("zoom keys act on the capture and the selection stays in view", async ({ page }) => {
+  await openFixture(page, "usb-halt");
+  await page.getByTestId("transport-scroll").focus();
+  await page.keyboard.press("Home");
+  for (let i = 0; i < 6; i++) await page.keyboard.press("+");
+  const zoomed = (await state(page)).view;
+  await page.keyboard.press("End");
+  await settle(page);
+  const { view, domain } = await state(page);
+  expect(zoomed.t1).toBeLessThan(domain.end);
+  expect(view.t0).toBeGreaterThan(zoomed.t0);
+  await page.keyboard.press("0");
+  expect((await state(page)).view.t1).toBeCloseTo(domain.end, 9);
 });
 
 test("a trace and a capture replace each other", async ({ page }) => {

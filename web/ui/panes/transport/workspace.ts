@@ -1,13 +1,16 @@
 /**
- * USB/JTAG workspace, shown while an OpenOCD transport capture is open.
+ * USB/JTAG workspace, shown while an OpenOCD transport capture is open. It holds the host timeline above the transfer list and the inspector.
  *
  * A notice bar says what the times mean and what the capture lacks, so that a cut or lossy recording never looks whole.
  */
 
 import { captureNotices } from "../../../core/open-capture.js";
 import { clear, el } from "../../../trace-ui-toolkit/ui/dom.js";
+import { split } from "../../../trace-ui-toolkit/ui/splitter.js";
 import type { PaneContext, PaneHandle } from "../types.js";
+import { createTransportInspectorPane } from "./inspector-pane.js";
 import { createTransportListPane } from "./list-pane.js";
+import { createTransportTimelinePane } from "./timeline-pane.js";
 
 const HOST_TIME = "Times are host times around each libusb call, not USB bus or target times.";
 
@@ -17,7 +20,9 @@ export interface TransportWorkspace {
 }
 
 export function createTransportWorkspace(ctx: PaneContext): TransportWorkspace {
+  const timeline = createTransportTimelinePane(ctx);
   const list = createTransportListPane(ctx);
+  const inspector = createTransportInspectorPane(ctx);
   const notices = el("div", { class: "transport-notices", "data-testid": "transport-notices", role: "status" });
 
   ctx.store.select(["debugCapture"], ({ debugCapture }) => {
@@ -29,8 +34,16 @@ export function createTransportWorkspace(ctx: PaneContext): TransportWorkspace {
     notices.append(el("span", { class: "transport-notice", text: HOST_TIME }));
   });
 
+  const lower = split({
+    orientation: "row",
+    id: "transport-inspector",
+    a: list.pane.el,
+    b: inspector.pane.el,
+    defaultFraction: 0.72,
+    label: "Resize the inspector",
+  });
   return {
-    el: el("div", { class: "workspace workspace-transport" }, [notices, list.pane.el]),
-    panes: [list],
+    el: el("div", { class: "workspace workspace-transport" }, [notices, timeline.pane.el, lower.el]),
+    panes: [timeline, list, inspector],
   };
 }

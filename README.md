@@ -1,6 +1,6 @@
 # esp-trace-viewer
 
-Esp-trace-viewer is a browser-based viewer for embedded trace recordings. It does all processing locally in the browser window, without sending any files to external servers or installing any other software. It currently reads `.svdat` files produced by [ESP-IDF esp_sysview component](https://components.espressif.com/components/espressif/esp_sysview) and the [Zephyr tracing subsystem](https://docs.zephyrproject.org/latest/services/tracing/index.html#segger-systemview-support). Support for other trace formats will be added in the future.
+Esp-trace-viewer is a browser-based viewer for embedded trace recordings. It does all processing locally in the browser window, without sending any files to external servers or installing any other software. It currently reads `.svdat` files produced by [ESP-IDF esp_sysview component](https://components.espressif.com/components/espressif/esp_sysview) and the [Zephyr tracing subsystem](https://docs.zephyrproject.org/latest/services/tracing/index.html#segger-systemview-support). It also opens USB/JTAG captures (`.oujt`) that OpenOCD records from the ESP USB JTAG adapter. Support for other trace formats will be added in the future.
 
 [Open the viewer →](https://espressif.github.io/esp-trace-viewer/)
 
@@ -15,9 +15,19 @@ The viewer reads `.svdat` trace files produced by the ESP-IDF application-trace 
 - ESP-IDF: follow the instructions in [examples/system/tracing/sysview_tracing](https://github.com/espressif/esp-idf/tree/master/examples/system/tracing/sysview_tracing) to record a trace.
 - Zephyr: build the application with `CONFIG_TRACING=y` and `CONFIG_SEGGER_SYSTEMVIEW=y` (see the [tracing guide](https://docs.zephyrproject.org/latest/services/tracing/index.html#segger-systemview-support)).
 
+### Recording USB/JTAG captures
+
+A USB/JTAG capture holds every USB transfer between OpenOCD and the built-in USB JTAG adapter, with its bytes, its result and its host time. It needs an OpenOCD with the `espusbjtag capture` command:
+
+```
+openocd -f board/esp32c5-builtin.cfg -c "espusbjtag capture start session.oujt"
+```
+
+Use `espusbjtag capture mark <text>` to name a point of the session. OpenOCD writes the file on `espusbjtag capture stop` or when it exits. A capture can contain firmware and memory contents, so check it before sharing it. The format is described in [src/debug-transport/FORMAT.md](src/debug-transport/FORMAT.md).
+
 ### Opening and saving files
 
-- Use the **File** menu (**Open Trace**, **Load ELF**, **Save Trace**, **Clear Trace**) or drag and drop `.svdat` and `.elf` files directly onto the browser window.
+- Use the **File** menu (**Open Trace**, **Load ELF**, **Save Trace**, **Clear Trace**) or drag and drop `.svdat`, `.oujt` and `.elf` files directly onto the browser window.
 - Three built-in demo captures are available from the welcome screen (click **?** in the top bar or open it from the **File** menu).
 - Loading an application `.elf` file alongside a trace resolves symbols and kernel object names.
 - **Save Trace** embeds the current lane layout into the `.svdat` header and downloads the file, preserving your customized layout when reopened.
@@ -28,6 +38,7 @@ Switch between analysis workspaces using the tabs in the top bar:
 
 - Timeline: The primary trace visualization workspace featuring activity, CPU load, function trace and data plot lanes, the lane configuration panel, and the Events/Logs dock.
 - Statistics: Tabular breakdown of runtime statistics aggregated per context (tasks, interrupts, scheduler, and idle). Displays run counts, frequencies, min/max/average/total run times, and CPU core utilization with visual percentage bars.
+- USB/JTAG: Shown instead of the others while a USB/JTAG capture is open. It has a host timeline, the list of transfers, and an inspector with every field and byte of the selected transfer.
   - Choose a calculation scope (**Visible window**, **Selection**, or **Full range**) and filter by context type.
   - Click any duration in the **Max run** column to switch to the Timeline and zoom directly into that execution run.
 

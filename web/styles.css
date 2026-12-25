@@ -43,6 +43,11 @@
   --selected-hover: #d5e7f7;
   --row-hover: #edf4f9;
   --error: #c0392b;
+  /* USB transfer kinds, in the list and on the timeline. */
+  --tr-out: #4a90d9;
+  --tr-in: #3fae6b;
+  --tr-control: #b07ad0;
+  --tr-mark: #e0922f;
   --ok: #26816b;
   --warn: #b8740f;
   --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -919,10 +924,6 @@ body.resizing-row * {
 /* ---- USB/JTAG workspace -------------------------------------------------- */
 
 .workspace-transport {
-  --tr-out: #4a90d9;
-  --tr-in: #3fae6b;
-  --tr-control: #b07ad0;
-  --tr-mark: #e0922f;
   display: flex;
   flex-direction: column;
 }
@@ -930,6 +931,61 @@ body.resizing-row * {
 .workspace-transport > :last-child {
   flex: 1;
   min-height: 0;
+}
+
+/* Four fixed rows, the ruler and the pane header. */
+.workspace-transport > [data-pane="transport-timeline"] {
+  flex: 0 0 170px;
+}
+
+.workspace-transport canvas {
+  touch-action: none;
+}
+
+.tr-inspector {
+  padding: 6px 12px 12px;
+}
+
+.tr-inspector h3 {
+  margin: 8px 0 4px;
+  font-size: 12px;
+}
+
+.tr-inspector p {
+  margin: 4px 0;
+  color: var(--text-dim);
+}
+
+.tr-inspector dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 3px 14px;
+  margin: 0;
+}
+
+.tr-inspector dt {
+  color: var(--text-dim);
+}
+
+.tr-inspector dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.tr-hex {
+  margin: 4px 0;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.tr-hex-offset {
+  color: var(--text-dim);
+}
+
+.tr-hex-refused {
+  color: var(--error);
 }
 
 .transport-notices {
@@ -947,8 +1003,8 @@ body.resizing-row * {
   color: var(--error);
 }
 
-.tr-num { width: 48px; text-align: right; color: var(--text-dim); }
-.tr-time { width: 120px; text-align: right; }
+.tr-num { width: 40px; text-align: right; color: var(--text-dim); }
+.tr-time { width: 104px; text-align: right; }
 .tr-gap { width: 104px; text-align: right; color: var(--text-dim); }
 .tr-kind { width: 88px; }
 .tr-purpose { width: 156px; }
@@ -963,10 +1019,12 @@ body.resizing-row * {
 .tr-cls-mark { --ev-accent: var(--tr-mark); }
 .tr-cls-discontinuity { --ev-accent: var(--error); }
 
-.tr-cls-mark .tr-data { color: var(--text); }
+/* The cells after the name of a mark or break are empty, so the name may run over them. */
+.tr-cls-mark .tr-purpose,
+.tr-cls-discontinuity .tr-purpose { overflow: visible; }
 
 .tr-cls-discontinuity .tr-kind,
-.tr-cls-discontinuity .tr-data,
+.tr-cls-discontinuity .tr-purpose,
 .is-failed .tr-bytes,
 .is-failed .tr-result { color: var(--error); }
 

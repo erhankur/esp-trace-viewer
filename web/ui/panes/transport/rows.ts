@@ -20,6 +20,7 @@ export interface EntryRow {
   /** Host time since the previous transfer returned. */
   gap: string;
   kind: string;
+  /** Why the transfer was made, or the name of a mark or break. */
   purpose: string;
   bytes: string;
   duration: string;
@@ -66,11 +67,11 @@ export function entryToRow(entries: readonly Entry[], index: number): EntryRow {
       time: formatNs(e.start),
       gap: "",
       kind: e.type === "mark" ? "Mark" : "Break",
-      purpose: "",
+      purpose: e.type === "mark" ? e.text : discontinuityName(e.reason),
       bytes: "",
       duration: "",
       result: "",
-      data: e.type === "mark" ? e.text : discontinuityName(e.reason),
+      data: "",
       cls,
       failed: false,
     };

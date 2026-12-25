@@ -7,6 +7,7 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { captureFrom, captureNotices } from "../../web/core/open-capture.js";
+import { entryFields, hexLines, hiddenBytes, payloadNote, sessionFields } from "../../web/ui/panes/transport/details.js";
 import { entryToRow, gapNs, neighbour } from "../../web/ui/panes/transport/rows.js";
 
 const DIR = join(dirname(fileURLToPath(import.meta.url)), "../fixtures/debug-transport");
@@ -80,12 +81,55 @@ describe("entryToRow", () => {
   it("measures gaps across marks and breaks", () => {
     const { entries } = load("failed-in");
     const brk = entries.findIndex((e) => e.type === "discontinuity");
-    assert.equal(entryToRow(entries, brk).data, "USB recovery started");
+    assert.equal(entryToRow(entries, brk).purpose, "USB recovery started");
     assert.equal(entryToRow(entries, brk).gap, "");
     const before = neighbour(entries, brk, -1);
     const after = neighbour(entries, brk, 1);
     assert.ok(before >= 0 && after > brk);
     assert.equal(gapNs(entries, after, -1), gapNs(entries, before, 1));
     assert.equal(neighbour(entries, entries.length, 1), -1);
+  });
+});
+
+describe("inspector details", () => {
+  it("shows the exact failure and both gaps", () => {
+    const c = load("failed-in");
+    const index = c.entries.findIndex((e) => e.type === "transfer" && e.result === -7);
+    const fields = new Map(entryFields(c, index));
+    assert.equal(fields.get("Result"), "TIMEOUT (libusb -7)");
+    assert.notEqual(fields.get("Gap before"), "none");
+  });
+
+  it("shows the setup packet of a control transfer and no queue", () => {
+    const c = load("control-reset");
+    const index = c.entries.findIndex((e) => e.type === "transfer" && e.queue === null);
+    const fields = new Map(entryFields(c, index));
+    assert.match(fields.get("Setup")!, /^type 0x40, request 0x01, value 0x0010/);
+    assert.ok(!fields.has("JTAG queue"));
+  });
+
+  it("explains the payload", () => {
+    const note = (name: string, i = 0): string => {
+      const c = load(name);
+      const t = c.entries.filter((e) => e.type === "transfer")[i]!;
+      return payloadNote(c, t);
+    };
+    assert.equal(note("status-read"), "18 bytes sent");
+    assert.equal(note("status-read", 1), "11 bytes received");
+    assert.equal(note("partial-transfers"), "18 bytes requested, of which the first 10 were accepted");
+    assert.equal(note("partial-transfers", 2), "No bytes.");
+    assert.equal(note("metadata-only"), "The bytes were not recorded.");
+  });
+
+  it("dumps bytes and limits a huge payload", () => {
+    assert.deepEqual(hexLines(new Uint8Array(17).fill(0xab, 16)).map((l) => [l.offset, l.bytes.length]), [["0000", 16], ["0010", 1]]);
+    assert.equal(hexLines(new Uint8Array(5000)).length, 256);
+    assert.equal(hiddenBytes(new Uint8Array(5000)), 904);
+  });
+
+  it("shows the session and the chain", () => {
+    const fields = new Map(sessionFields(load("halt")));
+    assert.equal(fields.get("base_speed_khz"), "24000");
+    assert.match(fields.get("esp32c5.tap1")!, /^5-bit IR 0x11, IDCODE 0x00017c25$/);
   });
 });
