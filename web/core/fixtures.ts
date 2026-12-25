@@ -20,8 +20,10 @@ import dualcoreUrl from "../../test/fixtures/traces/dualcore.svdat?url";
 import dualcoreElfUrl from "../../test/fixtures/traces/dualcore.elf?url";
 import zephyrUrl from "../../test/fixtures/traces/zephyr.svdat?url";
 import zephyrElfUrl from "../../test/fixtures/traces/zephyr.elf?url";
-// USB/JTAG capture of OpenOCD, which has no ELF.
+// USB/JTAG captures of OpenOCD, which have no ELF.
 import flashProbeUrl from "../../test/fixtures/traces/c5-flash-probe.oujt?url";
+import smallOpsBaselineUrl from "../../test/fixtures/traces/c5-small-ops-baseline.oujt?url";
+import smallOpsOptimizedUrl from "../../test/fixtures/traces/c5-small-ops-optimized.oujt?url";
 
 /** Committed fixture definition specifying asset URLs and display filenames. */
 interface Fixture {
@@ -85,6 +87,10 @@ export const FIXTURES: Record<string, Fixture> = {
     },
   },
   "usb-flash-probe": { urls: [flashProbeUrl], files: ["c5-flash-probe.oujt"] },
+  // The same commands before and after an OpenOCD change. Bundled so that a link can open them,
+  // but not offered in the demo picker.
+  "usb-small-ops-baseline": { urls: [smallOpsBaselineUrl], files: ["c5-small-ops-baseline.oujt"] },
+  "usb-small-ops-optimized": { urls: [smallOpsOptimizedUrl], files: ["c5-small-ops-optimized.oujt"] },
 };
 
 /** Valid fixture identifiers accepted by {@link loadFixture} and the `?fixture=` query parameter. */
